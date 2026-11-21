@@ -1,0 +1,11 @@
+{
+  "apiVersion": "v1",
+  "kind": "ConfigMap",
+  "metadata": {
+    "name": "router-syslog-config",
+    "namespace": "monitoring"
+  },
+  "data": {
+    "config.alloy": "logging {\n  level = \"warn\"\n}\n\nloki.relabel \"router\" {\n  forward_to = []\n  rule {\n    source_labels = [\"__syslog_connection_ip_address\"]\n    regex = \"10[.]19[.]19[.]1\"\n    action = \"keep\"\n  }\n  rule {\n    source_labels = [\"__syslog_message_severity\"]\n    target_label = \"severity\"\n  }\n  rule {\n    source_labels = [\"__syslog_message_facility\"]\n    target_label = \"facility\"\n  }\n  rule {\n    source_labels = [\"__syslog_message_app_name\"]\n    target_label = \"application\"\n  }\n}\n\nloki.source.syslog \"router\" {\n  listener {\n    address = \"0.0.0.0:1514\"\n    protocol = \"udp\"\n    syslog_format = \"rfc3164\"\n    use_incoming_timestamp = false\n    max_message_length = 16384\n    udp_queue_size = 256\n    labels = {\n      job = \"router\",\n      device = \"movistar-rtf8115vw\",\n      router_ip = \"10.19.19.1\",\n      timestamp_basis = \"received\",\n    }\n  }\n  relabel_rules = loki.relabel.router.rules\n  forward_to = [loki.write.local.receiver]\n}\n\nloki.write \"local\" {\n  endpoint {\n    url = \"http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push\"\n    batch_wait = \"1s\"\n    batch_size = \"256KiB\"\n    min_backoff_period = \"500ms\"\n    max_backoff_period = \"30s\"\n    max_backoff_retries = 20\n  }\n}\n"
+  }
+}

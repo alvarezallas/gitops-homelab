@@ -1,75 +1,132 @@
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: grafana
-  namespace: monitoring
-spec:
-  replicas: 1
-  strategy:
-    type: Recreate
-  selector:
-    matchLabels:
-      app: grafana
-  template:
-    metadata:
-      labels:
-        app: grafana
-      annotations:
-        checksum/dashboard-provider: 5c199148fcd93f15de7b714d1284eb91f50efd4951cfd4575bf5d9c6fa932ed4
-    spec:
-      nodeSelector:
-        kubernetes.io/hostname: pi5
-      tolerations:
-      - key: node-role.kubernetes.io/control-plane
-        operator: Exists
-        effect: NoSchedule
-      containers:
-      - name: grafana
-        image: grafana/grafana@sha256:dbbc38ea21103cefb50396340cd88afec779c7e070b0a7bf5a75b4ce46651d3f
-        ports:
-        - containerPort: 3000
-        resources:
-          requests:
-            cpu: 50m
-            memory: 192Mi
-          limits:
-            memory: 768Mi
-        env:
-        - name: GF_SECURITY_ADMIN_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              name: grafana-admin
-              key: password
-        - name: GF_SERVER_ROOT_URL
-          value: https://grafana.bearsfamily.es
-        volumeMounts:
-        - name: data
-          mountPath: /var/lib/grafana
-        - name: config
-          mountPath: /etc/grafana/provisioning/datasources
-          readOnly: true
-        - name: dashboard-provider
-          mountPath: /etc/grafana/provisioning/dashboards
-          readOnly: true
-        - name: cluster-dashboard
-          mountPath: /var/lib/grafana/dashboards/bearsfamily
-          readOnly: true
-        readinessProbe:
-          httpGet:
-            path: /api/health
-            port: 3000
-          initialDelaySeconds: 15
-      volumes:
-      - name: data
-        hostPath:
-          path: /opt/monitoring/grafana
-          type: Directory
-      - name: config
-        configMap:
-          name: grafana-provisioning
-      - name: dashboard-provider
-        configMap:
-          name: grafana-dashboard-provider
-      - name: cluster-dashboard
-        configMap:
-          name: grafana-cluster-dashboard
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "name": "grafana",
+    "namespace": "monitoring"
+  },
+  "spec": {
+    "replicas": 1,
+    "strategy": {
+      "type": "Recreate"
+    },
+    "selector": {
+      "matchLabels": {
+        "app": "grafana"
+      }
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app": "grafana"
+        },
+        "annotations": {
+          "checksum/dashboard-provider": "5c199148fcd93f15de7b714d1284eb91f50efd4951cfd4575bf5d9c6fa932ed4",
+          "checksum/router-log-datasource": "0530c940b3849d73bad5eb5ae7eaa47d4d2ae1ed03210318a29728dd27ad43d7"
+        }
+      },
+      "spec": {
+        "nodeSelector": {
+          "kubernetes.io/hostname": "pi5"
+        },
+        "tolerations": [
+          {
+            "key": "node-role.kubernetes.io/control-plane",
+            "operator": "Exists",
+            "effect": "NoSchedule"
+          }
+        ],
+        "containers": [
+          {
+            "name": "grafana",
+            "image": "grafana/grafana@sha256:dbbc38ea21103cefb50396340cd88afec779c7e070b0a7bf5a75b4ce46651d3f",
+            "ports": [
+              {
+                "containerPort": 3000
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "50m",
+                "memory": "192Mi"
+              },
+              "limits": {
+                "memory": "768Mi"
+              }
+            },
+            "env": [
+              {
+                "name": "GF_SECURITY_ADMIN_PASSWORD",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "name": "grafana-admin",
+                    "key": "password"
+                  }
+                }
+              },
+              {
+                "name": "GF_SERVER_ROOT_URL",
+                "value": "https://grafana.bearsfamily.es"
+              }
+            ],
+            "volumeMounts": [
+              {
+                "name": "data",
+                "mountPath": "/var/lib/grafana"
+              },
+              {
+                "name": "config",
+                "mountPath": "/etc/grafana/provisioning/datasources",
+                "readOnly": true
+              },
+              {
+                "name": "dashboard-provider",
+                "mountPath": "/etc/grafana/provisioning/dashboards",
+                "readOnly": true
+              },
+              {
+                "name": "cluster-dashboard",
+                "mountPath": "/var/lib/grafana/dashboards/bearsfamily",
+                "readOnly": true
+              }
+            ],
+            "readinessProbe": {
+              "httpGet": {
+                "path": "/api/health",
+                "port": 3000
+              },
+              "initialDelaySeconds": 15
+            }
+          }
+        ],
+        "volumes": [
+          {
+            "name": "data",
+            "hostPath": {
+              "path": "/opt/monitoring/grafana",
+              "type": "Directory"
+            }
+          },
+          {
+            "name": "config",
+            "configMap": {
+              "name": "grafana-provisioning"
+            }
+          },
+          {
+            "name": "dashboard-provider",
+            "configMap": {
+              "name": "grafana-dashboard-provider"
+            }
+          },
+          {
+            "name": "cluster-dashboard",
+            "configMap": {
+              "name": "grafana-cluster-dashboard"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

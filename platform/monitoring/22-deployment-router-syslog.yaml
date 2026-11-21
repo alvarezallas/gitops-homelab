@@ -1,0 +1,157 @@
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "name": "router-syslog",
+    "namespace": "monitoring"
+  },
+  "spec": {
+    "replicas": 1,
+    "strategy": {
+      "type": "Recreate"
+    },
+    "selector": {
+      "matchLabels": {
+        "app": "router-syslog"
+      }
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app": "router-syslog"
+        },
+        "annotations": {
+          "checksum/config": "51e71f2bac2a7b5890da7f6cea5967e6ce6952b93c23446779b2ae6ac5105c26"
+        }
+      },
+      "spec": {
+        "nodeSelector": {
+          "kubernetes.io/hostname": "pi5"
+        },
+        "tolerations": [
+          {
+            "key": "node-role.kubernetes.io/control-plane",
+            "operator": "Exists",
+            "effect": "NoSchedule"
+          }
+        ],
+        "automountServiceAccountToken": false,
+        "enableServiceLinks": false,
+        "securityContext": {
+          "runAsNonRoot": true,
+          "runAsUser": 10001,
+          "runAsGroup": 10001,
+          "fsGroup": 10001,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "terminationGracePeriodSeconds": 45,
+        "containers": [
+          {
+            "name": "alloy",
+            "image": "docker.io/grafana/alloy@sha256:a332125fa0e719e325fcaa0517606c9e885e3e57ef57773cc1330b95e8bbb77f",
+            "args": [
+              "run",
+              "/etc/alloy/config.alloy",
+              "--server.http.listen-addr=0.0.0.0:12345",
+              "--storage.path=/var/lib/alloy",
+              "--disable-reporting"
+            ],
+            "ports": [
+              {
+                "name": "syslog",
+                "containerPort": 1514,
+                "hostPort": 514,
+                "hostIP": "10.19.19.163",
+                "protocol": "UDP"
+              },
+              {
+                "name": "http",
+                "containerPort": 12345
+              }
+            ],
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "readOnlyRootFilesystem": true,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            },
+            "resources": {
+              "requests": {
+                "cpu": "25m",
+                "memory": "64Mi"
+              },
+              "limits": {
+                "cpu": "300m",
+                "memory": "256Mi",
+                "ephemeral-storage": "128Mi"
+              }
+            },
+            "volumeMounts": [
+              {
+                "name": "config",
+                "mountPath": "/etc/alloy",
+                "readOnly": true
+              },
+              {
+                "name": "data",
+                "mountPath": "/var/lib/alloy"
+              },
+              {
+                "name": "tmp",
+                "mountPath": "/tmp"
+              }
+            ],
+            "startupProbe": {
+              "httpGet": {
+                "path": "/-/ready",
+                "port": "http"
+              },
+              "periodSeconds": 3,
+              "failureThreshold": 40
+            },
+            "readinessProbe": {
+              "httpGet": {
+                "path": "/-/ready",
+                "port": "http"
+              },
+              "periodSeconds": 10
+            },
+            "livenessProbe": {
+              "httpGet": {
+                "path": "/-/ready",
+                "port": "http"
+              },
+              "periodSeconds": 20,
+              "failureThreshold": 6
+            }
+          }
+        ],
+        "volumes": [
+          {
+            "name": "config",
+            "configMap": {
+              "name": "router-syslog-config"
+            }
+          },
+          {
+            "name": "data",
+            "emptyDir": {
+              "sizeLimit": "32Mi"
+            }
+          },
+          {
+            "name": "tmp",
+            "emptyDir": {
+              "sizeLimit": "32Mi"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

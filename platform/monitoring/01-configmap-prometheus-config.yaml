@@ -1,43 +1,11 @@
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: prometheus-config
-  namespace: monitoring
-data:
-  prometheus.yml: "{\n  \"global\": {\n    \"scrape_interval\": \"30s\"\n  },\n  \"\
-    scrape_configs\": [\n    {\n      \"job_name\": \"prometheus\",\n      \"static_configs\"\
-    : [\n        {\n          \"targets\": [\n            \"localhost:9090\"\n   \
-    \       ]\n        }\n      ]\n    },\n    {\n      \"job_name\": \"nodes\",\n\
-    \      \"static_configs\": [\n        {\n          \"targets\": [\n          \
-    \  \"10.19.19.160:9100\",\n            \"10.19.19.161:9100\",\n            \"\
-    10.19.19.162:9100\",\n            \"10.19.19.163:9100\"\n          ]\n     \
-    \   }\n      ]\n    },\n    {\n      \"job_name\": \"kube-state-metrics\",\n \
-    \     \"static_configs\": [\n        {\n          \"targets\": [\n           \
-    \ \"kube-state-metrics:8080\"\n          ]\n        }\n      ]\n    },\n    {\n\
-    \      \"job_name\": \"kubelet-cadvisor\",\n      \"scheme\": \"https\",\n   \
-    \   \"scrape_interval\": \"30s\",\n      \"scrape_timeout\": \"20s\",\n      \"\
-    tls_config\": {\n        \"ca_file\": \"/var/run/secrets/kubernetes.io/serviceaccount/ca.crt\"\
-    \n      },\n      \"authorization\": {\n        \"credentials_file\": \"/var/run/secrets/kubernetes.io/serviceaccount/token\"\
-    \n      },\n      \"static_configs\": [\n        {\n          \"targets\": [\n\
-    \            \"kubernetes.default.svc:443\"\n          ],\n          \"labels\"\
-    : {\n            \"node\": \"pi5\",\n            \"instance\": \"pi5\"\n     \
-    \     }\n        },\n        {\n          \"targets\": [\n            \"kubernetes.default.svc:443\"\
-    \n          ],\n          \"labels\": {\n            \"node\": \"pi3b1\",\n  \
-    \          \"instance\": \"pi3b1\"\n          }\n        },\n        {\n     \
-    \     \"targets\": [\n            \"kubernetes.default.svc:443\"\n          ],\n\
-    \          \"labels\": {\n            \"node\": \"pi3b2\",\n            \"instance\"\
-    : \"pi3b2\"\n          }\n        },\n        {\n          \"targets\": [\n  \
-    \          \"kubernetes.default.svc:443\"\n          ],\n          \"labels\"\
-    : {\n            \"node\": \"pi3b3\",\n            \"instance\": \"pi3b3\"\n \
-    \         }\n        }\n      ],\n      \"relabel_configs\": [\n        {\n  \
-    \        \"source_labels\": [\n            \"node\"\n          ],\n          \"\
-    target_label\": \"__metrics_path__\",\n          \"replacement\": \"/api/v1/nodes/${1}/proxy/metrics/cadvisor\"\
-    \n        }\n      ],\n      \"metric_relabel_configs\": [\n        {\n      \
-    \    \"source_labels\": [\n            \"__name__\"\n          ],\n          \"\
-    regex\": \"container_(cpu_usage_seconds_total|memory_working_set_bytes|network_(receive|transmit)_bytes_total|fs_(reads|writes)_bytes_total)\"\
-    ,\n          \"action\": \"keep\"\n        },\n        {\n          \"source_labels\"\
-    : [\n            \"pod\"\n          ],\n          \"regex\": \".+\",\n       \
-    \   \"action\": \"keep\"\n        }\n      ]\n    },\n    {\n      \"job_name\"\
-    : \"postgresql-cnpg\",\n      \"static_configs\": [\n        {\n          \"targets\"\
-    : [\n            \"postgresql-metrics.databases.svc:9187\"\n          ]\n    \
-    \    }\n      ]\n    }\n  ]\n}"
+{
+  "apiVersion": "v1",
+  "kind": "ConfigMap",
+  "metadata": {
+    "name": "prometheus-config",
+    "namespace": "monitoring"
+  },
+  "data": {
+    "prometheus.yml": "global:\n  scrape_interval: 30s\nscrape_configs:\n- job_name: prometheus\n  static_configs:\n  - targets:\n    - localhost:9090\n- job_name: nodes\n  static_configs:\n  - targets:\n    - 10.19.19.160:9100\n    - 10.19.19.161:9100\n    - 10.19.19.162:9100\n    - 10.19.19.163:9100\n- job_name: kube-state-metrics\n  static_configs:\n  - targets:\n    - kube-state-metrics:8080\n- job_name: kubelet-cadvisor\n  scheme: https\n  scrape_interval: 30s\n  scrape_timeout: 20s\n  tls_config:\n    ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt\n  authorization:\n    credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token\n  static_configs:\n  - targets:\n    - kubernetes.default.svc:443\n    labels:\n      node: pi5\n      instance: pi5\n  - targets:\n    - kubernetes.default.svc:443\n    labels:\n      node: pi3b1\n      instance: pi3b1\n  - targets:\n    - kubernetes.default.svc:443\n    labels:\n      node: pi3b2\n      instance: pi3b2\n  - targets:\n    - kubernetes.default.svc:443\n    labels:\n      node: pi3b3\n      instance: pi3b3\n  relabel_configs:\n  - source_labels:\n    - node\n    target_label: __metrics_path__\n    replacement: /api/v1/nodes/${1}/proxy/metrics/cadvisor\n  metric_relabel_configs:\n  - source_labels:\n    - __name__\n    regex: container_(cpu_usage_seconds_total|memory_working_set_bytes|network_(receive|transmit)_bytes_total|fs_(reads|writes)_bytes_total)\n    action: keep\n  - source_labels:\n    - pod\n    regex: .+\n    action: keep\n- job_name: postgresql-cnpg\n  static_configs:\n  - targets:\n    - postgresql-metrics.databases.svc:9187\n- job_name: router-syslog\n  scrape_interval: 30s\n  static_configs:\n  - targets:\n    - router-syslog:12345\n- job_name: router-loki\n  scrape_interval: 30s\n  static_configs:\n  - targets:\n    - loki:3100\n"
+  }
+}

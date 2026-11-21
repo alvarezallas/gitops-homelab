@@ -1,62 +1,103 @@
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: prometheus
-  namespace: monitoring
-spec:
-  replicas: 1
-  strategy:
-    type: Recreate
-  selector:
-    matchLabels:
-      app: prometheus
-  template:
-    metadata:
-      labels:
-        app: prometheus
-      annotations:
-        checksum/config: d9951898140160b67a8b8afa727e716646ffe4458b58a396202fa3612a7a9226
-        checksum/postgresql-metrics: 98463e3f582908c98754e959a1d00caef0a38ef6c6a81c22c65c6aeae9784578
-    spec:
-      nodeSelector:
-        kubernetes.io/hostname: pi5
-      tolerations:
-      - key: node-role.kubernetes.io/control-plane
-        operator: Exists
-        effect: NoSchedule
-      containers:
-      - name: prometheus
-        image: prom/prometheus@sha256:fa3302279710be2f21a8301ec17a8b4f2301fd829bd113839b3b6b02b6f191a2
-        ports:
-        - containerPort: 9090
-        resources:
-          requests:
-            cpu: 50m
-            memory: 256Mi
-          limits:
-            memory: 1024Mi
-        args:
-        - --config.file=/etc/prometheus/prometheus.yml
-        - --storage.tsdb.path=/prometheus
-        - --storage.tsdb.retention.time=15d
-        - --web.external-url=https://prometheus.bearsfamily.es/
-        volumeMounts:
-        - name: config
-          mountPath: /etc/prometheus
-          readOnly: true
-        - name: data
-          mountPath: /prometheus
-        readinessProbe:
-          httpGet:
-            path: /-/ready
-            port: 9090
-          initialDelaySeconds: 10
-      volumes:
-      - name: config
-        configMap:
-          name: prometheus-config
-      - name: data
-        hostPath:
-          path: /opt/monitoring/prometheus
-          type: Directory
-      serviceAccountName: prometheus
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "name": "prometheus",
+    "namespace": "monitoring"
+  },
+  "spec": {
+    "replicas": 1,
+    "strategy": {
+      "type": "Recreate"
+    },
+    "selector": {
+      "matchLabels": {
+        "app": "prometheus"
+      }
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app": "prometheus"
+        },
+        "annotations": {
+          "checksum/config": "d9951898140160b67a8b8afa727e716646ffe4458b58a396202fa3612a7a9226",
+          "checksum/postgresql-metrics": "98463e3f582908c98754e959a1d00caef0a38ef6c6a81c22c65c6aeae9784578",
+          "checksum/router-log-metrics": "0e3092d9202ef6bab78d6cd72874a8cab7f2ed927a5230d8d55c055e3d2e91d4"
+        }
+      },
+      "spec": {
+        "nodeSelector": {
+          "kubernetes.io/hostname": "pi5"
+        },
+        "tolerations": [
+          {
+            "key": "node-role.kubernetes.io/control-plane",
+            "operator": "Exists",
+            "effect": "NoSchedule"
+          }
+        ],
+        "containers": [
+          {
+            "name": "prometheus",
+            "image": "prom/prometheus@sha256:fa3302279710be2f21a8301ec17a8b4f2301fd829bd113839b3b6b02b6f191a2",
+            "ports": [
+              {
+                "containerPort": 9090
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "50m",
+                "memory": "256Mi"
+              },
+              "limits": {
+                "memory": "1024Mi"
+              }
+            },
+            "args": [
+              "--config.file=/etc/prometheus/prometheus.yml",
+              "--storage.tsdb.path=/prometheus",
+              "--storage.tsdb.retention.time=15d",
+              "--web.external-url=https://prometheus.bearsfamily.es/"
+            ],
+            "volumeMounts": [
+              {
+                "name": "config",
+                "mountPath": "/etc/prometheus",
+                "readOnly": true
+              },
+              {
+                "name": "data",
+                "mountPath": "/prometheus"
+              }
+            ],
+            "readinessProbe": {
+              "httpGet": {
+                "path": "/-/ready",
+                "port": 9090
+              },
+              "initialDelaySeconds": 10
+            }
+          }
+        ],
+        "volumes": [
+          {
+            "name": "config",
+            "configMap": {
+              "name": "prometheus-config"
+            }
+          },
+          {
+            "name": "data",
+            "hostPath": {
+              "path": "/opt/monitoring/prometheus",
+              "type": "Directory"
+            }
+          }
+        ],
+        "serviceAccountName": "prometheus"
+      }
+    }
+  }
+}

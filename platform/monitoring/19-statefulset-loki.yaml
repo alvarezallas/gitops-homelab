@@ -1,0 +1,148 @@
+{
+  "apiVersion": "apps/v1",
+  "kind": "StatefulSet",
+  "metadata": {
+    "name": "loki",
+    "namespace": "monitoring",
+    "annotations": {
+      "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+    }
+  },
+  "spec": {
+    "serviceName": "loki",
+    "replicas": 1,
+    "selector": {
+      "matchLabels": {
+        "app": "loki"
+      }
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app": "loki"
+        },
+        "annotations": {
+          "checksum/config": "12d9ceaeaf8c4b6d9b7b482f0dae2442c441774d0b4d88caf2497ab328db7b7a"
+        }
+      },
+      "spec": {
+        "nodeSelector": {
+          "kubernetes.io/hostname": "pi5"
+        },
+        "tolerations": [
+          {
+            "key": "node-role.kubernetes.io/control-plane",
+            "operator": "Exists",
+            "effect": "NoSchedule"
+          }
+        ],
+        "automountServiceAccountToken": false,
+        "enableServiceLinks": false,
+        "securityContext": {
+          "runAsNonRoot": true,
+          "runAsUser": 10001,
+          "runAsGroup": 10001,
+          "fsGroup": 10001,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "terminationGracePeriodSeconds": 60,
+        "containers": [
+          {
+            "name": "loki",
+            "image": "docker.io/grafana/loki@sha256:a2a64cb6d64855d13a4578581de191bebce9e6722fdddaa22f0904e698d3697b",
+            "args": [
+              "-config.file=/etc/loki/loki.yaml"
+            ],
+            "ports": [
+              {
+                "name": "http",
+                "containerPort": 3100
+              }
+            ],
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "readOnlyRootFilesystem": true,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            },
+            "resources": {
+              "requests": {
+                "cpu": "50m",
+                "memory": "128Mi"
+              },
+              "limits": {
+                "cpu": "500m",
+                "memory": "512Mi",
+                "ephemeral-storage": "128Mi"
+              }
+            },
+            "volumeMounts": [
+              {
+                "name": "config",
+                "mountPath": "/etc/loki",
+                "readOnly": true
+              },
+              {
+                "name": "data",
+                "mountPath": "/loki"
+              },
+              {
+                "name": "tmp",
+                "mountPath": "/tmp"
+              }
+            ],
+            "startupProbe": {
+              "httpGet": {
+                "path": "/ready",
+                "port": "http"
+              },
+              "periodSeconds": 3,
+              "failureThreshold": 60
+            },
+            "readinessProbe": {
+              "httpGet": {
+                "path": "/ready",
+                "port": "http"
+              },
+              "periodSeconds": 10
+            },
+            "livenessProbe": {
+              "httpGet": {
+                "path": "/ready",
+                "port": "http"
+              },
+              "periodSeconds": 20,
+              "failureThreshold": 6
+            }
+          }
+        ],
+        "volumes": [
+          {
+            "name": "config",
+            "configMap": {
+              "name": "loki-config"
+            }
+          },
+          {
+            "name": "data",
+            "hostPath": {
+              "path": "/opt/monitoring/loki",
+              "type": "Directory"
+            }
+          },
+          {
+            "name": "tmp",
+            "emptyDir": {
+              "sizeLimit": "64Mi"
+            }
+          }
+        ]
+      }
+    }
+  }
+}
