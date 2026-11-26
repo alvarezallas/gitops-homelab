@@ -87,7 +87,7 @@ spec:
       initContainers:
         - name: install-config
           image: ghcr.io/openclaw/openclaw@sha256:adc5f5e9654afa3056666cb8f42415a72b91631fc301b382d5771456fee95477
-          command: [sh, -ec, 'umask 077; cp /etc/openclaw/openclaw.json /home/node/.openclaw/.openclaw.json.new; mv /home/node/.openclaw/.openclaw.json.new /home/node/.openclaw/openclaw.json']
+          command: [sh, -ec, 'umask 077; cp /etc/openclaw/openclaw.json /home/node/.openclaw/.openclaw.json.new; mv /home/node/.openclaw/.openclaw.json.new /home/node/.openclaw/openclaw.json; mkdir -p /work-tmp/private; chmod 700 /work-tmp/private']
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -99,6 +99,7 @@ spec:
           volumeMounts:
             - { name: state, mountPath: /home/node/.openclaw }
             - { name: config, mountPath: /etc/openclaw, readOnly: true }
+            - { name: tmp, mountPath: /work-tmp }
       containers:
         - name: gateway
           image: ghcr.io/openclaw/openclaw@sha256:adc5f5e9654afa3056666cb8f42415a72b91631fc301b382d5771456fee95477
@@ -150,7 +151,7 @@ spec:
             timeoutSeconds: 10
           volumeMounts:
             - { name: state, mountPath: /home/node/.openclaw }
-            - { name: tmp, mountPath: /tmp }
+            - { name: tmp, mountPath: /tmp, subPath: private }
       volumes:
         - name: state
           persistentVolumeClaim:

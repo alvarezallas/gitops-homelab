@@ -66,7 +66,8 @@
             "sessions_spawn",
             "sessions_yield",
             "subagents",
-            "agents_list"
+            "agents_list",
+            "group:web"
           ]
         }
       }
@@ -107,7 +108,6 @@
       "gateway",
       "group:runtime",
       "group:fs",
-      "group:web",
       "browser",
       "group:messaging"
     ],
@@ -116,13 +116,46 @@
       "image_generate",
       "sessions_spawn",
       "sessions_yield",
-      "subagents"
-    ]
+      "subagents",
+      "web_fetch",
+      "web_search"
+    ],
+    "web": {
+      "search": {
+        "enabled": true,
+        "provider": "duckduckgo",
+        "maxResults": 5,
+        "timeoutSeconds": 20,
+        "cacheTtlMinutes": 15
+      },
+      "fetch": {
+        "enabled": true,
+        "maxChars": 12000,
+        "maxCharsCap": 16000,
+        "maxResponseBytes": 750000,
+        "timeoutSeconds": 20,
+        "cacheTtlMinutes": 15,
+        "maxRedirects": 3
+      }
+    }
   },
   "cron": {
     "enabled": false
   },
   "browser": {
     "enabled": false
+  },
+  "plugins": {
+    "entries": {
+      "duckduckgo": {
+        "enabled": true,
+        "config": {
+          "webSearch": {
+            "region": "es-es",
+            "safeSearch": "moderate"
+          }
+        }
+      }
+    }
   }
 }
