@@ -207,10 +207,15 @@ async function sendChapterImage(job) {
   gallery.click({ timeout: 10000 }),
  ]);
  await chooser.setFiles(image);
- const previewCaption = page.getByRole('textbox', { name: /^(?:Escribe un mensaje|Type a message)$/i })
-  .locator('xpath=self::*[not(ancestor::footer)]').filter({ visible: true });
+ const previewCaption = page.locator('[contenteditable="true"][role="textbox"]')
+  .locator('xpath=self::*[not(ancestor::footer) and not(ancestor::*[@id="side"]) and not(ancestor::header)]')
+  .filter({ visible: true });
+ await previewCaption.waitFor({ state: 'visible', timeout: 30000 });
+ if (await previewCaption.count() !== 1) throw new Error('image_caption_not_unique');
  await previewCaption.fill(`${job.body}\n[${marker(job.id)}]`, { timeout: 10000 });
- const send = page.getByRole('button', { name: /^(?:Enviar 1 seleccionado|Send 1 selected)$/i }).filter({ visible: true });
+ const send = page.getByRole('button', { name: /^(?:Enviar(?: 1 seleccionado)?|Send(?: 1 selected)?)$/i })
+  .locator('xpath=self::*[not(ancestor::footer)]').filter({ visible: true });
+ if (await send.count() !== 1) throw new Error('image_send_not_unique');
  await send.click({ timeout: 10000 });
 }
 

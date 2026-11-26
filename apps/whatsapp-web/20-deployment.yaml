@@ -15,7 +15,7 @@ spec:
       labels:
         app: whatsapp-web
       annotations:
-        bearsfamily.es/code-sha256: 6dcf4f5fe91bb3a00b579a7a0ca32d7da602ca9b4d278c197f69f779bb6e5560
+        bearsfamily.es/code-sha256: 824670f333d7fcbf9271fab2a59f084dbe305cdc861a1b62fabd1022d9d097b6
     spec:
       nodeSelector:
         kubernetes.io/hostname: pi5
