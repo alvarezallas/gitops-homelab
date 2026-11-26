@@ -80,7 +80,7 @@ async function tick(){
    }
    for(let i=0;i<30;i++){if(await confirmed(job.id)){await receipt(job,'sent');lastError=null;return;}await page.waitForTimeout(1000);}
    throw new Error('send_result_not_confirmed');
-  }catch(e){lastError=/^[a-z_]+$/.test(e.message)?e.message:'browser_operation_failed';if(fs.existsSync(CP))await receipt(job,'uncertain');}
+  }catch(e){console.error('delivery_failed',job.id,e.name,String(e.message).split('\n').slice(0,3).join(' ').slice(0,350));lastError=/^[a-z_]+$/.test(e.message)?e.message:'browser_operation_failed';if(fs.existsSync(CP))await receipt(job,'uncertain');}
  }catch(e){lastError=/^[a-z0-9_]+$/.test(e.message)?e.message:'worker_failed';}
  finally{busy=false;}
 }
