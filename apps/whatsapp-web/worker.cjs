@@ -234,7 +234,16 @@ const server=http.createServer(async(req,res)=>{
    const selfTexts=await page.getByText(/(?:mismo número|mensajes a ti mismo|message yourself)/i).evaluateAll(es=>es.filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,text:e.textContent.trim().slice(0,140)})));
    const remember=await page.getByRole('checkbox').evaluateAll(es=>es.map(e=>({checked:e.checked??e.getAttribute('aria-checked'),label:e.getAttribute('aria-label')||e.closest('label')?.textContent?.trim()||''})));
    const storage=await page.evaluate(async()=>({databases:(await indexedDB.databases()).map(d=>({name:d.name,version:d.version})),localStorageItems:localStorage.length}));
-   return json(res,200,{url:new URL(page.url()).origin,pane_side:await page.locator('#pane-side').count(),side:await page.locator('#side').count(),main:await page.locator('#main').count(),qr:await page.locator('[data-ref] canvas').count(),new_chat_buttons:selected,self_entries:selfTexts,dialogs:await page.getByRole('dialog').count(),remember_session:remember,storage});
+   const receiptDom=await page.locator('#main').evaluateAll(roots=>roots.map(root=>({
+    markers:(root.innerText.match(/BF-DIGEST:[a-f0-9]{12}/g)||[]).slice(-12),
+    testids:[...new Set([...root.querySelectorAll('[data-testid]')].map(e=>e.getAttribute('data-testid')))].slice(0,50),
+    rows:[...root.querySelectorAll('[data-testid="msg-container"], [data-testid^="conv-msg-"], .message-out')].filter(e=>/BF-DIGEST:/.test(e.innerText||'')).slice(-8).map(e=>({
+     markers:(e.innerText.match(/BF-DIGEST:[a-f0-9]{12}/g)||[]),textMarkers:(e.textContent.match(/BF-DIGEST:[a-f0-9]{12}/g)||[]),className:e.className,testid:e.getAttribute('data-testid'),
+     labels:[...e.querySelectorAll('[aria-label]')].map(n=>({label:n.getAttribute('aria-label'),visible:!!n.getClientRects().length})).filter(n=>/Enviado|Entregado|Le.do|Sent|Delivered|Read/.test(n.label||'')).slice(0,5),
+     icons:[...e.querySelectorAll('[data-icon]')].map(n=>n.getAttribute('data-icon')).slice(-10)
+    }))
+   })));
+   return json(res,200,{receipt_dom:receiptDom,url:new URL(page.url()).origin,pane_side:await page.locator('#pane-side').count(),side:await page.locator('#side').count(),main:await page.locator('#main').count(),qr:await page.locator('[data-ref] canvas').count(),new_chat_buttons:selected,self_entries:selfTexts,dialogs:await page.getByRole('dialog').count(),remember_session:remember,storage});
   }
   if(u.pathname==='/qr'){
    if(!ready||await linked())return json(res,404,{error:'qr_not_available'});
