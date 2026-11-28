@@ -36,7 +36,7 @@ async function confirmed(id){
   const receiptLabel=/^\s*(?:Enviado|Entregado|Leído|Sent|Delivered|Read)\s*$/i;
   return rows.some(row=>{
    if(!(row.textContent||'').includes(reference))return false;
-   const outgoing=row.classList.contains('message-out')||row.closest('.message-out')||row.querySelector('[data-icon="tail-out"]');
+   const outgoing=row.matches('[data-testid="msg-container"]')||row.classList.contains('message-out')||row.closest('.message-out')||row.querySelector('[data-icon="tail-out"]');
    if(!outgoing)return false;
    const checks=row.querySelectorAll('[data-icon="msg-check"], [data-icon="msg-dblcheck"], [data-icon="msg-dblcheck-ack"]');
    if([...checks].some(visible))return true;
