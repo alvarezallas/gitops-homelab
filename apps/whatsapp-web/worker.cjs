@@ -30,22 +30,19 @@ async function self(){
 }
 function marker(id){return 'BF-DIGEST:'+crypto.createHash('sha256').update(id).digest('hex').slice(0,12);}
 async function confirmed(id){
- const containers=page.locator('#main [data-testid="msg-container"]').filter({hasText:marker(id)});
- const receiptLabel=/^\s*(?:Enviado|Entregado|Leído|Sent|Delivered|Read)\s*$/i;
- if(await containers.count()===1){
-  const receipt=containers.locator('[data-testid="msg-meta"]').getByLabel(receiptLabel);
-  if(await receipt.count()===1&&await receipt.isVisible())return true;
- }
- const bubble=page.locator('#main [data-testid^="conv-msg-"], #main .message-out').filter({hasText:marker(id)});
- for(let i=0;i<await bubble.count();i++){
-  const item=bubble.nth(i);
-  if(!await item.locator('[data-icon="tail-out"]').count()&&!await item.evaluate(e=>e.classList.contains('message-out')))continue;
-  const legacy=item.locator('[data-icon="msg-check"], [data-icon="msg-dblcheck"], [data-icon="msg-dblcheck-ack"]');
-  if(await legacy.first().isVisible().catch(()=>false))return true;
-  const meta=item.locator('[data-testid="msg-meta"]');
-  if(await meta.getByLabel(/^\s*(?:Enviado|Entregado|Leído|Sent|Delivered|Read)\s*$/i).first().isVisible().catch(()=>false))return true;
- }
- return false;
+ // Read one DOM snapshot: WhatsApp may replace message nodes between awaits.
+ return page.locator('#main [data-testid="msg-container"], #main [data-testid^="conv-msg-"], #main .message-out').evaluateAll((rows,reference)=>{
+  const visible=node=>!!node.getClientRects().length&&getComputedStyle(node).visibility!=='hidden';
+  const receiptLabel=/^\s*(?:Enviado|Entregado|Leído|Sent|Delivered|Read)\s*$/i;
+  return rows.some(row=>{
+   if(!(row.textContent||'').includes(reference))return false;
+   const outgoing=row.classList.contains('message-out')||row.closest('.message-out')||row.querySelector('[data-icon="tail-out"]');
+   if(!outgoing)return false;
+   const checks=row.querySelectorAll('[data-icon="msg-check"], [data-icon="msg-dblcheck"], [data-icon="msg-dblcheck-ack"]');
+   if([...checks].some(visible))return true;
+   return [...row.querySelectorAll('[data-testid="msg-meta"] [aria-label]')].some(node=>receiptLabel.test(node.getAttribute('aria-label')||'')&&visible(node));
+  });
+ },marker(id));
 }
 async function dismissWelcome(){
  const d=page.getByRole('dialog');if(await d.count()!==1)return;
