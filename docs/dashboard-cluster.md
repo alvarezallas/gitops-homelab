@@ -18,3 +18,11 @@ Dashboard y provider se provisionan desde ConfigMap, carpeta Homelab. allowUiUpd
 Sincronización manual de homelab-monitoring, sin Prune/Force/Replace ni automatización habilitada. Se añaden ConfigMaps/RBAC y se actualizan solo configuración de Prometheus, datasource y monturas Grafana. Los datos de hostPath y credenciales existentes se conservan. La sincronización produce un reinicio de cada Deployment Recreate.
 
 Fuentes: https://kubernetes.io/docs/concepts/cluster-administration/system-metrics/ y https://grafana.com/docs/grafana/latest/administration/provisioning/.
+
+## Actualización del 21 de diciembre de 2026
+
+Dashboard UID bearsfamily-cluster, título corregido Bearsfamily · Estado completo del clúster. Se reparó UTF-8 en títulos/descripciones/contenidos, conservando el UID y los históricos. Nuevos contadores de nodos registrados/Ready/noReady, cobertura de exporters/cAdvisor y targets caídos. Pods y Ready por nodo se repiten con label_values(kube_node_info,node), sin lista fija de cuatro nodos: incluye redmi-joyeuse automáticamente. Los pods asignados no garantizan ejecución en nodos inaccesibles. Pods Running solo se suman sobre nodos Ready; los activos sin disponibilidad incluyen nodo noReady.
+
+CPU/RAM/disco/red observados solo incluyen métricas disponibles; CPU/RAM registradas usan capacidad de kube-state-metrics e incluyen nodos sin conexión. Se mantiene la ausencia de datos sin inventar consumo cero. Se conservan filtros Namespace/Pod, históricos cAdvisor y contador de pods en cabecera, y se añaden targets actuales y Ready histórico por nodo. No se amplían RBAC ni targets estáticos: el nuevo nodo puede carecer de instrumentación aunque aparezca registrado.
+
+Validación previa: 37 expresiones PromQL con datos reales. Despliegue de solo ConfigMap por Argo manual, sin reiniciar Grafana/Prometheus ni tocar PVC, RBAC o configuración de scrapes. Reversión: revertir este commit y sincronizar el ConfigMap; Grafana reprovisiona el archivo en unos30s tras actualizarse el volumen. Las limitaciones del NAS e I/O por pod siguen vigentes.
