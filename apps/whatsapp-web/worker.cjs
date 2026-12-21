@@ -81,6 +81,28 @@ async function tick(){
  }catch(e){lastError=/^[a-z0-9_]+$/.test(e.message)?e.message:'worker_failed';}
  finally{busy=false;}
 }
+async function startVirtualDisplay(spawn=require('child_process').spawn){
+ // Xvfb selects an unused display and signals readiness on stdout. A socket
+ // left in emptyDir by a crashed container is not evidence of a live server.
+ const child=spawn('/usr/bin/Xvfb',['-displayfd','1','-screen','0','1280x900x24','-nolisten','tcp'],{stdio:['ignore','pipe','pipe']});
+ return await new Promise((resolve,reject)=>{
+  let settled=false,output='',errors='';
+  const fail=reason=>{if(settled)return;settled=true;clearTimeout(timer);child.kill('SIGTERM');reject(new Error(reason));};
+  const timer=setTimeout(()=>fail('virtual_display_not_ready'),10000);
+  child.stderr.on('data',data=>{errors=(errors+data.toString()).slice(-400);});
+  child.once('error',()=>fail('virtual_display_start_failed'));
+  child.once('exit',code=>{
+   if(!settled)return fail('virtual_display_exit_'+code+':'+errors.split('\n')[0]);
+   if(!stopping){ready=false;console.error('virtual_display_stopped');process.exit(1);}
+  });
+  child.stdout.on('data',data=>{
+   if(settled)return;output+=data.toString();
+   const line=output.match(/^(\d+)\r?\n/);
+   if(!line)return;
+   process.env.DISPLAY=':'+Number(line[1]);settled=true;clearTimeout(timer);resolve(child);
+  });
+ });
+}
 async function startBrowser(){
  if(process.platform==='linux'){
   if(process.env.WA_EXCLUSIVE_LOCKED!=='1')throw new Error('exclusive_profile_lock_required');
@@ -92,12 +114,8 @@ async function startBrowser(){
   process.env.HOME=path.join(PRIVATE,'home');process.env.XDG_CONFIG_HOME=path.join(PRIVATE,'home/.config');process.env.XDG_CACHE_HOME=path.join(PRIVATE,'home/.cache');
   fs.mkdirSync(process.env.XDG_CONFIG_HOME,{recursive:true});fs.mkdirSync(process.env.XDG_CACHE_HOME,{recursive:true});
  }
- if(process.env.PW_XVFB==='1'){
-  process.env.DISPLAY=':99';xvfb=require('child_process').spawn('/usr/bin/Xvfb',[':99','-screen','0','1280x900x24','-nolisten','tcp'],{stdio:'ignore'});
-  for(let i=0;i<50&&!fs.existsSync('/tmp/.X11-unix/X99');i++)await new Promise(r=>setTimeout(r,200));
-  if(!fs.existsSync('/tmp/.X11-unix/X99'))throw new Error('virtual_display_not_ready');
- }
- ctx=await chromium.launchPersistentContext(path.join(PRIVATE,'profile'),{...(process.platform==='linux'?{channel:'chromium'}:{}),headless:process.env.PW_HEADED!=='1',chromiumSandbox:true,locale:'es-ES',viewport:{width:1280,height:900},acceptDownloads:false});
+ if(process.env.PW_XVFB==='1')xvfb=await startVirtualDisplay();
+ ctx=await chromium.launchPersistentContext(path.join(PRIVATE,'profile'),{env:{...process.env},...(process.platform==='linux'?{channel:'chromium'}:{}),headless:process.env.PW_HEADED!=='1',chromiumSandbox:true,locale:'es-ES',viewport:{width:1280,height:900},acceptDownloads:false});
  page=ctx.pages()[0]||await ctx.newPage();page.on('dialog',d=>d.dismiss());await page.goto('https://web.whatsapp.com/',{waitUntil:'domcontentloaded',timeout:90000});ready=true;
 }
 const HTML=`<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>BearsFamily · WhatsApp</title><style>body{font:16px system-ui;background:#0b141a;color:#d9fdd3;max-width:720px;margin:40px auto;padding:20px}img{max-width:300px;background:white}a{color:#8ce9bf}</style><h1>Vincular WhatsApp Web</h1><p>En tu móvil: WhatsApp → Dispositivos vinculados → Vincular un dispositivo.</p><p id="status">Iniciando…</p><img id="qr" alt="QR privado de WhatsApp" hidden><p>Perfil exclusivo del agente. Solo entrega al chat propio. No compartas esta página ni su contraseña.</p><script>async function update(){const s=await(await fetch('/status')).json();statusEl=document.getElementById('status');statusEl.textContent=s.linked?'Sesión vinculada. Esperando la prueba de entrega.':s.browser_ready?'Escanea el QR con tu móvil.':'Iniciando navegador…';const i=document.getElementById('qr');i.hidden=s.linked||!s.browser_ready;if(!i.hidden)i.src='/qr?t='+Date.now()}update();setInterval(update,12000)</script></html>`;
