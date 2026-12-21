@@ -16,7 +16,7 @@ spec:
         app: speakr
     spec:
       nodeSelector:
-        kubernetes.io/hostname: pi5
+        kubernetes.io/hostname: redmi-joyeuse
       tolerations:
       - key: node-role.kubernetes.io/control-plane
         operator: Exists
