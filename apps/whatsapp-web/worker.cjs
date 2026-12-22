@@ -150,7 +150,7 @@ function readChapterDecision(allRows,args){
  return null;
 }
 
-async function inspectPollComposer(metaOnly=false){
+async function inspectPollComposer(mode='meta'){
  if(busy)return {state:'busy'};busy=true;
  let opened=false,step='self';
  try{
@@ -159,11 +159,11 @@ async function inspectPollComposer(metaOnly=false){
   const input=page.locator('#main footer [contenteditable="true"][role="textbox"]');
   if(await input.count()!==1||(await input.innerText()).trim())return {state:'existing_draft'};
   step='attach';await page.getByRole('button',{name:/^(Adjuntar|Attach)$/i}).click();opened=true;
-  if(metaOnly)return {state:'menu',menus:await page.getByRole('menu').allTextContents(),buttons:await page.getByRole('button').evaluateAll(es=>es.filter(e=>e.getClientRects().length).slice(-25).map(e=>({label:e.getAttribute('aria-label')||e.innerText,role:e.getAttribute('role')}))),poll:await page.getByText(/^(Encuesta|Poll)$/i,{exact:true}).evaluateAll(es=>es.map(e=>({tag:e.tagName,visible:!!e.getClientRects().length,parent:e.parentElement.outerHTML.slice(0,2400)})))};
+  if(mode==='meta')return {state:'menu',menus:await page.getByRole('menu').allTextContents(),buttons:await page.getByRole('button').evaluateAll(es=>es.filter(e=>e.getClientRects().length).slice(-25).map(e=>({label:e.getAttribute('aria-label')||e.innerText,role:e.getAttribute('role')}))),poll:await page.getByText(/^(Encuesta|Poll)$/i,{exact:true}).evaluateAll(es=>es.map(e=>({tag:e.tagName,visible:!!e.getClientRects().length,parent:e.parentElement.outerHTML.slice(0,2400)})))};
   const poll=page.getByRole('menuitem',{name:/Encuesta|Poll/i});
   if(await poll.count()!==1)return {state:'poll_not_unique',matches:await poll.count()};
-  step='poll_entry';const entry=await poll.evaluate(e=>({disabled:!!e.closest('[aria-disabled="true"],button[disabled]'),role:e.getAttribute('role')}));if(entry.disabled)return {state:'poll_disabled',entry};if(!await poll.isVisible()||!await poll.isEnabled())return {state:'poll_unavailable'};await poll.press('Enter');step='poll_form';await page.waitForFunction(()=>[...document.querySelectorAll('input[type="text"],textarea,[contenteditable="true"],[contenteditable="plaintext-only"]')].filter(e=>e.getClientRects().length).length>2,{timeout:10000});step='fields';
-  return {state:'composer',fields:await page.locator('input,textarea,[contenteditable="true"],[contenteditable="plaintext-only"]').evaluateAll(es=>es.filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,type:e.getAttribute('type'),role:e.getAttribute('role'),label:e.getAttribute('aria-label'),placeholder:e.getAttribute('placeholder'),'data-testid':e.getAttribute('data-testid')}))),buttons:await page.getByRole('button').evaluateAll(es=>es.filter(e=>e.getClientRects().length).slice(-20).map(e=>({name:e.getAttribute('aria-label')||e.innerText,testid:e.getAttribute('data-testid')}))),checkboxes:await page.getByRole('checkbox').evaluateAll(es=>es.map(e=>({label:e.getAttribute('aria-label'),checked:e.getAttribute('aria-checked')||e.checked})))};
+  step='poll_entry';const entry=await poll.evaluate(e=>({disabled:!!e.closest('[aria-disabled="true"],button[disabled]'),role:e.getAttribute('role')}));if(entry.disabled)return {state:'poll_disabled',entry};if(!await poll.isVisible()||!await poll.isEnabled())return {state:'poll_unavailable'};await poll.press(mode==='space'?'Space':'Enter');step='poll_form';await page.waitForTimeout(1500);step='fields';
+  return {state:'composer',screen:(await page.screenshot()).toString('base64'),alerts:await page.locator('[role=alert],[aria-live=assertive]').allTextContents(),fields:await page.locator('input,textarea,[contenteditable="true"],[contenteditable="plaintext-only"]').evaluateAll(es=>es.filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,type:e.getAttribute('type'),role:e.getAttribute('role'),label:e.getAttribute('aria-label'),placeholder:e.getAttribute('placeholder'),'data-testid':e.getAttribute('data-testid')}))),buttons:await page.getByRole('button').evaluateAll(es=>es.filter(e=>e.getClientRects().length).slice(-20).map(e=>({name:e.getAttribute('aria-label')||e.innerText,testid:e.getAttribute('data-testid')}))),checkboxes:await page.getByRole('checkbox').evaluateAll(es=>es.map(e=>({label:e.getAttribute('aria-label'),checked:e.getAttribute('aria-checked')||e.checked})))};
  }catch(e){return {state:'ui_error',step,error:String(e.message).split('\n').slice(0,12).join(' ').slice(0,1200)};}finally{if(opened)await page.keyboard.press('Escape').catch(()=>{});busy=false;}
 }
 
@@ -267,7 +267,7 @@ const server=http.createServer(async(req,res)=>{
    if (!chapterJob.test(id)) return json(res, 400, { error: 'invalid_chapter_reference' });
    return json(res, 200, await chapterReview(id));
   }
-  if(u.pathname==='/diagnostics'&&['1','meta'].includes(u.searchParams.get('poll')))return json(res,200,await inspectPollComposer(u.searchParams.get('poll')==='meta'));
+  if(u.pathname==='/diagnostics'&&['1','meta','space'].includes(u.searchParams.get('poll')))return json(res,200,await inspectPollComposer(u.searchParams.get('poll')));
   if(u.pathname==='/diagnostics'){
    const selected=await page.locator('button,[role="button"]').evaluateAll(es=>es.map(e=>({name:e.getAttribute('aria-label')||e.getAttribute('title')||'',visible:!!e.getClientRects().length})).filter(x=>/^(Nuevo chat|New chat)(\b|$)/i.test(x.name)));
    const selfTexts=await page.getByText(/(?:mismo número|mensajes a ti mismo|message yourself)/i).evaluateAll(es=>es.filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,text:e.textContent.trim().slice(0,140)})));
