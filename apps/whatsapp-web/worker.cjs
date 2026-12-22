@@ -150,7 +150,7 @@ function readChapterDecision(allRows,args){
  return null;
 }
 
-async function inspectPollComposer(){
+async function inspectPollComposer(metaOnly=false){
  if(busy)return {state:'busy'};busy=true;
  let opened=false,step='self';
  try{
@@ -159,6 +159,7 @@ async function inspectPollComposer(){
   const input=page.locator('#main footer [contenteditable="true"][role="textbox"]');
   if(await input.count()!==1||(await input.innerText()).trim())return {state:'existing_draft'};
   step='attach';await page.getByRole('button',{name:/^(Adjuntar|Attach)$/i}).click();opened=true;
+  if(metaOnly)return {state:'menu',menus:await page.getByRole('menu').allTextContents(),buttons:await page.getByRole('button').evaluateAll(es=>es.filter(e=>e.getClientRects().length).slice(-25).map(e=>({label:e.getAttribute('aria-label')||e.innerText,role:e.getAttribute('role')}))),poll:await page.getByText(/^(Encuesta|Poll)$/i,{exact:true}).evaluateAll(es=>es.map(e=>({tag:e.tagName,visible:!!e.getClientRects().length,parent:e.parentElement.outerHTML.slice(0,2400)})))};
   const poll=page.getByText(/^(Encuesta|Poll)$/i,{exact:true});
   if(await poll.count()!==1)return {state:'poll_not_unique',matches:await poll.count()};
   step='poll_entry';const entry=await poll.evaluate(e=>({disabled:!!e.closest('[aria-disabled="true"],button[disabled]'),role:e.getAttribute('role')}));if(entry.disabled)return {state:'poll_disabled',entry};await poll.click();step='fields';
@@ -266,7 +267,7 @@ const server=http.createServer(async(req,res)=>{
    if (!chapterJob.test(id)) return json(res, 400, { error: 'invalid_chapter_reference' });
    return json(res, 200, await chapterReview(id));
   }
-  if(u.pathname==='/diagnostics'&&u.searchParams.get('poll')==='1')return json(res,200,await inspectPollComposer());
+  if(u.pathname==='/diagnostics'&&['1','meta'].includes(u.searchParams.get('poll')))return json(res,200,await inspectPollComposer(u.searchParams.get('poll')==='meta'));
   if(u.pathname==='/diagnostics'){
    const selected=await page.locator('button,[role="button"]').evaluateAll(es=>es.map(e=>({name:e.getAttribute('aria-label')||e.getAttribute('title')||'',visible:!!e.getClientRects().length})).filter(x=>/^(Nuevo chat|New chat)(\b|$)/i.test(x.name)));
    const selfTexts=await page.getByText(/(?:mismo número|mensajes a ti mismo|message yourself)/i).evaluateAll(es=>es.filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,text:e.textContent.trim().slice(0,140)})));
