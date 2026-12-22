@@ -30,6 +30,7 @@ async function self(){
 }
 function marker(id){return 'BF-DIGEST:'+crypto.createHash('sha256').update(id).digest('hex').slice(0,12);}
 async function confirmed(id){
+ if(/^mail-story-[a-f0-9]{16}-poll$/.test(id))return confirmedPoll(id);
  // Read one DOM snapshot: WhatsApp may replace message nodes between awaits.
  return page.locator('#main [data-testid="msg-container"], #main [data-testid^="conv-msg-"], #main .message-out').evaluateAll((rows,reference)=>{
   const visible=node=>!!node.getClientRects().length&&getComputedStyle(node).visibility!=='hidden';
@@ -65,7 +66,9 @@ async function tick(){
   checkpoint({id:job.id,lease:job.lease});
   try{
    if(await confirmed(job.id)){await receipt(job,'sent');return;}
-   if (/^mail-story-[a-f0-9]{16}-image$/.test(job.id)) {
+   if (/^mail-story-[a-f0-9]{16}-poll$/.test(job.id)) {
+    await sendChapterPoll(job);
+   } else if (/^mail-story-[a-f0-9]{16}-image$/.test(job.id)) {
     await sendChapterImage(job);
    } else {
    const input=page.locator('#main footer [contenteditable="true"][role="textbox"]');
@@ -121,6 +124,75 @@ async function startBrowser(){
 const HTML=`<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>BearsFamily · WhatsApp</title><style>body{font:16px system-ui;background:#0b141a;color:#d9fdd3;max-width:720px;margin:40px auto;padding:20px}img{max-width:300px;background:white}a{color:#8ce9bf}</style><h1>Vincular WhatsApp Web</h1><p>En tu móvil: WhatsApp → Dispositivos vinculados → Vincular un dispositivo.</p><p id="status">Iniciando…</p><img id="qr" alt="QR privado de WhatsApp" hidden><p>Perfil exclusivo del agente. Solo entrega al chat propio. No compartas esta página ni su contraseña.</p><script>async function update(){const s=await(await fetch('/status')).json();statusEl=document.getElementById('status');statusEl.textContent=s.linked?'Sesión vinculada. Esperando la prueba de entrega.':s.browser_ready?'Escanea el QR con tu móvil.':'Iniciando navegador…';const i=document.getElementById('qr');i.hidden=s.linked||!s.browser_ready;if(!i.hidden)i.src='/qr?t='+Date.now()}update();setInterval(update,12000)</script></html>`;
 const chapterJob = /^mail-story-[a-f0-9]{16}$/;
 
+const pollDirectory=path.join(PRIVATE,'chapter-polls');
+function pollSpec(job){
+ const value=JSON.parse(job.body);
+ if(!value||Object.keys(value).sort().join(',')!=='chapter,id,version'||!chapterJob.test(value.id)||job.id!==value.id+'-poll'||!Number.isSafeInteger(value.chapter)||value.chapter<1||!Number.isSafeInteger(value.version)||value.version<1)throw new Error('invalid_poll_spec');
+ return {...value,question:`Capítulo ${value.chapter} · versión ${value.version}: ¿publicamos esta versión?`};
+}
+function pollMetadata(id){
+ if(!chapterJob.test(id))throw new Error('invalid_chapter_reference');
+ const filename=path.join(pollDirectory,id+'.json');
+ if(!fs.existsSync(filename))return null;
+ const meta=JSON.parse(fs.readFileSync(filename,'utf8'));
+ const validated=pollSpec({id:id+'-poll',body:JSON.stringify({id:meta.id,chapter:meta.chapter,version:meta.version})});
+ if(meta.question!==validated.question)throw new Error('poll_metadata_mismatch');
+ return meta;
+}
+function savePoll(meta){
+ fs.mkdirSync(pollDirectory,{recursive:true,mode:0o700});
+ const filename=path.join(pollDirectory,meta.id+'.json'),temp=filename+'.tmp';
+ fs.writeFileSync(temp,JSON.stringify(meta),{mode:0o600});fs.renameSync(temp,filename);
+}
+async function pollCards(meta){
+ const rows=page.locator('#main .message-out').filter({hasText:meta.question});
+ return rows.evaluateAll((elements,question)=>elements.filter(e=>!elements.some(p=>p!==e&&p.contains(e))).map(e=>({
+  text:e.innerText,html:e.outerHTML.slice(0,40000),question,
+  sent:[...e.querySelectorAll('[data-icon="msg-check"],[data-icon="msg-dblcheck"],[data-icon="msg-dblcheck-ack"]')].some(n=>!!n.getClientRects().length),
+  viewVotes:[...e.querySelectorAll('button,[role="button"]')].filter(n=>/^(Ver votos|View votes)$/i.test((n.innerText||n.getAttribute('aria-label')||'').trim())).length,
+ })),meta.question);
+}
+async function confirmedPoll(jobId){
+ const meta=pollMetadata(jobId.slice(0,-5));if(!meta)return false;
+ const cards=await pollCards(meta);
+ return cards.length===1&&cards[0].sent&&cards[0].viewVotes===1&&cards[0].text.includes('Publicar')&&cards[0].text.includes('Rehacer');
+}
+async function sendChapterPoll(job){
+ const spec=pollSpec(job),previous=pollMetadata(spec.id);
+ if(previous&&(previous.question!==spec.question||previous.chapter!==spec.chapter||previous.version!==spec.version))throw new Error('poll_spec_changed');
+ if(previous?.phase==='armed'||previous?.phase==='sent')throw new Error('poll_already_armed');
+ if(!await confirmed(spec.id)||!await confirmed(spec.id+'-image'))throw new Error('poll_review_not_delivered');
+ const input=page.locator('#main footer [contenteditable="true"][role="textbox"]');
+ if(await input.count()!==1||(await input.innerText()).trim())throw new Error('existing_draft');
+ savePoll({...spec,phase:'prepared',prepared_at:new Date().toISOString()});
+ let opened=false,armed=false;
+ try{
+  await page.getByRole('button',{name:/^(Adjuntar|Attach)$/i}).click();opened=true;
+  const entry=page.getByRole('menuitem',{name:/^(Encuesta|Poll)$/i});
+  await entry.waitFor({state:'visible',timeout:10000});
+  if(await entry.count()!==1||!await entry.isEnabled())throw new Error('poll_unavailable');
+  await entry.press('Space');
+  const question=page.getByTestId('poll-question-input');await question.waitFor({state:'visible',timeout:15000});
+  await question.fill(spec.question);
+  await page.getByTestId('poll-option-input-0').fill('Publicar');
+  await page.getByTestId('poll-option-input-1').fill('Rehacer');
+  const multiple=page.locator('#polls-single-option-switch');
+  if(await multiple.count()!==1)throw new Error('poll_single_vote_control_missing');
+  if(await multiple.isChecked())await multiple.press('Space');
+  if(await multiple.isChecked())throw new Error('poll_multiple_answers_enabled');
+  for(const name of ['polls-hide-voter-names-switch','polls-end-time-switch']){
+   const control=page.locator('#'+name);if(await control.count()!==1||await control.isChecked())throw new Error('poll_unexpected_settings');
+  }
+  if((await question.innerText()).trim()!==spec.question||(await page.getByTestId('poll-option-input-0').innerText()).trim()!=='Publicar'||(await page.getByTestId('poll-option-input-1').innerText()).trim()!=='Rehacer')throw new Error('poll_form_mismatch');
+  if(!ownEvidence.test(await page.locator('#main header').innerText()))throw new Error('self_header_changed');
+  const send=page.locator('svg title').filter({hasText:/^(?:wds-)?(?:ic-)?send(?:-filled)?$/i}).locator('xpath=ancestor::*[self::button or @role="button" or @tabindex="0"][1]').filter({visible:true});
+  if(await send.count()!==1||!await send.isEnabled()||await send.getAttribute('aria-disabled')==='true')throw new Error('poll_send_not_unique');
+  savePoll({...spec,phase:'armed',armed_at:new Date().toISOString()});armed=true;
+  await send.click({timeout:10000});
+ }finally{if(opened&&!armed)await page.keyboard.press('Escape').catch(()=>{});}
+}
+
+
 function readChapterDecision(allRows,args){
  const rows=allRows.filter(row=>!allRows.some(parent=>parent!==row&&parent.contains(row)));
  const bodySelector='[data-pre-plain-text] .selectable-text, .copyable-text .selectable-text';
@@ -168,23 +240,13 @@ async function inspectPollComposer(mode='meta'){
 }
 
 async function chapterReview(id) {
- if(!fs.existsSync(path.join(PRIVATE,'chapter-polls',id+'.json')))return {state:'awaiting_poll'};
- if (busy) return { state: 'busy' };
- busy = true;
- try {
-  if (!await linked()) return { state: 'unlinked' };
-  await self();
-  if (!await confirmed(id)) return { state: 'awaiting_delivery' };
-  if (fs.existsSync(chapterImagePath(id)) && !await confirmed(`${id}-image`)) return { state: 'awaiting_image' };
-  const reference = marker(id);
-  const code = id.slice(-8).toUpperCase();
-  const optionReferences = { ok: marker(`${id}-ok-option`), no: marker(`${id}-no-option`) };
-  const decision=await page.locator('#main [data-testid="msg-container"], #main [data-testid^="conv-msg-"], #main .message-out')
-   .evaluateAll(readChapterDecision,{reference,code,optionReferences,imageReference:marker(`${id}-image`)});
-  return decision ? { state: 'answered', decision } : { state: 'awaiting_reply' };
- } finally {
-  busy = false;
- }
+ if(busy)return {state:'busy'};busy=true;
+ try{
+  if(!await linked())return {state:'unlinked'};await self();
+  const meta=pollMetadata(id);if(!meta)return {state:'awaiting_poll'};
+  if(!await confirmedPoll(id+'-poll'))return {state:'awaiting_delivery'};
+  return {state:'awaiting_vote'};
+ }finally{busy=false;}
 }
 
 const chapterImageDir = path.join(PRIVATE, 'chapter-images');
@@ -266,6 +328,11 @@ const server=http.createServer(async(req,res)=>{
    const id = u.searchParams.get('id') || '';
    if (!chapterJob.test(id)) return json(res, 400, { error: 'invalid_chapter_reference' });
    return json(res, 200, await chapterReview(id));
+  }
+  if(u.pathname==='/diagnostics'&&u.searchParams.get('pollref')){
+   const id=u.searchParams.get('pollref');if(!chapterJob.test(id))return json(res,400,{error:'invalid_chapter_reference'});
+   if(busy)return json(res,200,{state:'busy'});busy=true;
+   try{await self();const meta=pollMetadata(id);return json(res,200,{meta,cards:meta?await pollCards(meta):[],controls:await page.locator('svg title').evaluateAll(es=>es.filter(e=>/send/i.test(e.textContent)).map(e=>e.parentElement.parentElement.outerHTML.slice(0,6000)))});}finally{busy=false;}
   }
   if(u.pathname==='/diagnostics'&&['1','meta','space'].includes(u.searchParams.get('poll')))return json(res,200,await inspectPollComposer(u.searchParams.get('poll')));
   if(u.pathname==='/diagnostics'){
