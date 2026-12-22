@@ -121,6 +121,35 @@ async function startBrowser(){
 const HTML=`<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>BearsFamily · WhatsApp</title><style>body{font:16px system-ui;background:#0b141a;color:#d9fdd3;max-width:720px;margin:40px auto;padding:20px}img{max-width:300px;background:white}a{color:#8ce9bf}</style><h1>Vincular WhatsApp Web</h1><p>En tu móvil: WhatsApp → Dispositivos vinculados → Vincular un dispositivo.</p><p id="status">Iniciando…</p><img id="qr" alt="QR privado de WhatsApp" hidden><p>Perfil exclusivo del agente. Solo entrega al chat propio. No compartas esta página ni su contraseña.</p><script>async function update(){const s=await(await fetch('/status')).json();statusEl=document.getElementById('status');statusEl.textContent=s.linked?'Sesión vinculada. Esperando la prueba de entrega.':s.browser_ready?'Escanea el QR con tu móvil.':'Iniciando navegador…';const i=document.getElementById('qr');i.hidden=s.linked||!s.browser_ready;if(!i.hidden)i.src='/qr?t='+Date.now()}update();setInterval(update,12000)</script></html>`;
 const chapterJob = /^mail-story-[a-f0-9]{16}$/;
 
+function readChapterDecision(allRows,args){
+ const rows=allRows.filter(row=>!allRows.some(parent=>parent!==row&&parent.contains(row)));
+ const bodySelector='[data-pre-plain-text] .selectable-text, .copyable-text .selectable-text';
+ const quoteSelector='[data-testid*="quoted"], [data-testid*="reply-preview"]';
+ const bodies=row=>[...new Set([...row.querySelectorAll(bodySelector)].filter(node=>!node.closest(quoteSelector))
+  .map(node=>node.innerText.trim()).filter(Boolean))].join(' ').replace(/\s+/g,' ').toUpperCase();
+ const draft=rows.findIndex(row=>[...row.querySelectorAll(bodySelector)].some(node=>
+  !node.closest(quoteSelector)&&node.innerText.includes('['+args.reference+']')));
+ if(draft<0)return null;
+ const optionsSeen=new Set();
+ for(const row of rows.slice(draft+1)){
+  if(!row.closest('.message-out')&&!row.querySelector('[data-icon="tail-out"]'))continue;
+  const quotes=[...row.querySelectorAll(quoteSelector)].map(node=>node.innerText);
+  const baseQuote=quotes.some(text=>text.includes('['+args.reference+']')||text.includes('['+args.imageReference+']')||text.includes('Revision '+args.code));
+  const quoteOk=baseQuote||quotes.some(text=>text.includes('['+args.optionReferences.ok+']'));
+  const quoteNo=baseQuote||quotes.some(text=>text.includes('['+args.optionReferences.no+']'));
+  const body=bodies(row);
+  const option=/^(OK|NO) ([A-F0-9]{8})-OP(?: \[(BF-DIGEST:[A-F0-9]{12})\])?$/.exec(body);
+  if(option&&option[2]===args.code){
+   const answer=option[1].toLowerCase(),expected=args.optionReferences[answer].toUpperCase();
+   if(option[3]===expected&&!optionsSeen.has(answer)){optionsSeen.add(answer);continue;}
+   if(optionsSeen.has(answer)&&(!option[3]||option[3]===expected))return answer;
+  }
+  if(body==='OK '+args.code||(quoteOk&&body==='OK'))return 'ok';
+  if(body==='NO '+args.code||(quoteNo&&body==='NO'))return 'no';
+ }
+ return null;
+}
+
 async function chapterReview(id) {
  if (busy) return { state: 'busy' };
  busy = true;
@@ -132,35 +161,8 @@ async function chapterReview(id) {
   const reference = marker(id);
   const code = id.slice(-8).toUpperCase();
   const optionReferences = { ok: marker(`${id}-ok-option`), no: marker(`${id}-no-option`) };
-  const decision = await page.locator('#main [data-testid="msg-container"]').evaluateAll((rows, args) => {
-   const bodySelector = '[data-pre-plain-text] .selectable-text, .copyable-text .selectable-text';
-   const quoteSelector = '[data-testid*="quoted"], [data-testid*="reply-preview"]';
-   const draft = rows.findIndex(row => [...row.querySelectorAll(bodySelector)].some(node =>
-    !node.closest(quoteSelector) && node.innerText.includes(`[${args.reference}]`)));
-   if (draft < 0) return null;
-   const optionsSeen = new Set();
-   for (const row of rows.slice(draft + 1)) {
-    const ownMessage = row.closest('.message-out') || row.querySelector('[data-icon="tail-out"]');
-    if (!ownMessage) continue;
-    const quote = [...row.querySelectorAll(quoteSelector)].some(node =>
-     node.innerText.includes(`[${args.reference}]`) || node.innerText.includes(`Revision ${args.code}`));
-    const parts = [...row.querySelectorAll(bodySelector)].filter(node => !node.closest(quoteSelector));
-    const body = [...new Set(parts.map(node => node.innerText.trim()).filter(Boolean))].join(' ').replace(/\s+/g, ' ').toUpperCase();
-    const option = /^(OK|NO) ([A-F0-9]{8})-OP(?: \[(BF-DIGEST:[A-F0-9]{12})\])?$/.exec(body);
-    if (option && option[2] === args.code) {
-     const answer = option[1].toLowerCase();
-     const expectedMarker = args.optionReferences[answer].toUpperCase();
-     if (option[3] === expectedMarker && !optionsSeen.has(answer)) {
-      optionsSeen.add(answer);
-      continue;
-     }
-     if (optionsSeen.has(answer) && (!option[3] || option[3] === expectedMarker)) return answer;
-    }
-    if (body === `OK ${args.code}` || (quote && body === 'OK')) return 'ok';
-    if (body === `NO ${args.code}` || (quote && body === 'NO')) return 'no';
-   }
-   return null;
-  }, { reference, code, optionReferences });
+  const decision=await page.locator('#main [data-testid="msg-container"], #main [data-testid^="conv-msg-"], #main .message-out')
+   .evaluateAll(readChapterDecision,{reference,code,optionReferences,imageReference:marker(`${id}-image`)});
   return decision ? { state: 'answered', decision } : { state: 'awaiting_reply' };
  } finally {
   busy = false;
