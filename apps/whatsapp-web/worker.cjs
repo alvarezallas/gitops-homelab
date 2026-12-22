@@ -152,18 +152,18 @@ function readChapterDecision(allRows,args){
 
 async function inspectPollComposer(){
  if(busy)return {state:'busy'};busy=true;
- let opened=false;
+ let opened=false,step='self';
  try{
   if(!await linked())return {state:'unlinked'};
   await self();
   const input=page.locator('#main footer [contenteditable="true"][role="textbox"]');
   if(await input.count()!==1||(await input.innerText()).trim())return {state:'existing_draft'};
-  await page.getByRole('button',{name:/^(Adjuntar|Attach)$/i}).click();opened=true;
+  step='attach';await page.getByRole('button',{name:/^(Adjuntar|Attach)$/i}).click();opened=true;
   const poll=page.getByText(/^(Encuesta|Poll)$/i,{exact:true});
   if(await poll.count()!==1)return {state:'poll_not_unique',matches:await poll.count()};
-  await poll.click();
+  step='poll_entry';const entry=await poll.evaluate(e=>({disabled:!!e.closest('[aria-disabled="true"],button[disabled]'),role:e.getAttribute('role')}));if(entry.disabled)return {state:'poll_disabled',entry};await poll.click();step='fields';
   return {state:'composer',fields:await page.locator('input,[contenteditable="true"]').evaluateAll(es=>es.filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,type:e.getAttribute('type'),role:e.getAttribute('role'),label:e.getAttribute('aria-label'),placeholder:e.getAttribute('placeholder'),'data-testid':e.getAttribute('data-testid')}))),buttons:await page.getByRole('button').evaluateAll(es=>es.filter(e=>e.getClientRects().length).slice(-20).map(e=>({name:e.getAttribute('aria-label')||e.innerText,testid:e.getAttribute('data-testid')}))),checkboxes:await page.getByRole('checkbox').evaluateAll(es=>es.map(e=>({label:e.getAttribute('aria-label'),checked:e.getAttribute('aria-checked')||e.checked})))};
- }finally{if(opened)await page.keyboard.press('Escape').catch(()=>{});busy=false;}
+ }catch(e){return {state:'ui_error',step,error:String(e.message).split('\n')[0].slice(0,160)};}finally{if(opened)await page.keyboard.press('Escape').catch(()=>{});busy=false;}
 }
 
 async function chapterReview(id) {
