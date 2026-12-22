@@ -144,18 +144,50 @@ function savePoll(meta){
  const filename=path.join(pollDirectory,meta.id+'.json'),temp=filename+'.tmp';
  fs.writeFileSync(temp,JSON.stringify(meta),{mode:0o600});fs.renameSync(temp,filename);
 }
+function pollDecision(cards,meta){
+ if(cards.length!==1)return {state:cards.length?'poll_ambiguous':'awaiting_delivery'};
+ const card=cards[0];
+ if(!card.sent)return {state:'awaiting_delivery'};
+ if(!card.native||!card.outgoing||card.question!==meta.question||card.viewVotes!==1||!['Selecciona una opción.','Select one option.'].includes(card.hint)||card.options.length!==2)return {state:'poll_ambiguous'};
+ const expected=['Publicar','Rehacer'],counts=[];
+ for(let i=0;i<2;i++){
+  const option=card.options[i];
+  if(option.text!==expected[i])return {state:'poll_ambiguous'};
+  const match=new RegExp('^'+expected[i]+' (\\d+) (?:votos?|votes?)$','i').exec(option.label.trim());
+  if(!match)return {state:'poll_ambiguous'};
+  counts.push(Number(match[1]));
+ }
+ const selected=card.options.map(x=>x.checked===true&&x.ariaChecked==='true');
+ if(counts[0]===0&&counts[1]===0&&!selected.some(Boolean))return {state:'awaiting_vote'};
+ const choice=counts[0]===1&&counts[1]===0?0:counts[0]===0&&counts[1]===1?1:-1;
+ if(choice<0||!selected[choice]||selected[1-choice])return {state:'poll_ambiguous'};
+ return {state:'answered',decision:choice===0?'ok':'no'};
+}
 async function pollCards(meta){
  const rows=page.locator('#main .message-out, #main [data-testid^="conv-msg-"], #main [data-testid="msg-container"]').filter({hasText:meta.question});
- return rows.evaluateAll((elements,question)=>elements.filter(e=>!elements.some(p=>p!==e&&p.contains(e))).map(e=>({
-  text:e.innerText,html:e.outerHTML.slice(0,40000),question,
-  sent:[...e.querySelectorAll('[data-icon="msg-check"],[data-icon="msg-dblcheck"],[data-icon="msg-dblcheck-ack"]')].some(n=>!!n.getClientRects().length),
-  viewVotes:[...e.querySelectorAll('button,[role="button"]')].filter(n=>/^(Ver votos|View votes)$/i.test((n.innerText||n.getAttribute('aria-label')||'').trim())).length,
- })),meta.question);
+ return rows.evaluateAll((elements,question)=>elements.filter(e=>!elements.some(p=>p!==e&&p.contains(e))).map(e=>{
+  const bubble=e.querySelector('[data-testid="poll-bubble"]');
+  const receipt=/^\s*(Enviado|Entregado|Leído|Sent|Delivered|Read)\s*$/i;
+  return {
+   messageId:e.getAttribute('data-id'),text:e.innerText,html:e.outerHTML.slice(0,40000),
+   native:!!bubble,outgoing:!!e.querySelector('[data-icon="tail-out"]')||e.classList.contains('message-out'),
+   question:bubble?.querySelector('[data-testid="selectable-text"]')?.innerText.trim()||'',
+   hint:bubble?.querySelector('[data-testid="poll-selectable-options-hint"]')?.innerText.trim()||'',
+   sent:[...e.querySelectorAll('[data-icon="msg-check"],[data-icon="msg-dblcheck"],[data-icon="msg-dblcheck-ack"]')].some(n=>!!n.getClientRects().length)||[...e.querySelectorAll('[data-testid="msg-meta"] [aria-label]')].some(n=>!!n.getClientRects().length&&receipt.test(n.getAttribute('aria-label')||'')),
+   viewVotes:bubble?.querySelectorAll('[data-testid="poll-view-votes"]').length||0,
+   options:bubble?[...bubble.querySelectorAll('[data-testid^="poll-option-row-label-"]')].map(label=>{
+    const row=label.closest('[role="button"]'),input=row?.querySelector('input[type="checkbox"]');
+    return {text:label.innerText.trim(),label:input?.getAttribute('aria-label')||'',checked:input?.checked===true,ariaChecked:input?.getAttribute('aria-checked')||''};
+   }):[],
+  };
+ }),meta.question);
 }
 async function confirmedPoll(jobId){
  const meta=pollMetadata(jobId.slice(0,-5));if(!meta)return false;
- const cards=await pollCards(meta);
- return cards.length===1&&cards[0].sent&&cards[0].viewVotes===1&&cards[0].text.includes('Publicar')&&cards[0].text.includes('Rehacer');
+ const cards=await pollCards(meta),card=cards[0];
+ const confirmed=cards.length===1&&card.sent&&card.native&&card.outgoing&&card.question===meta.question&&card.viewVotes===1&&card.options.length===2&&card.options[0].text==='Publicar'&&card.options[1].text==='Rehacer'&&['Selecciona una opción.','Select one option.'].includes(card.hint);
+ if(confirmed&&meta.phase!=='sent')savePoll({...meta,phase:'sent',sent_at:new Date().toISOString(),message_id:card.messageId});
+ return confirmed;
 }
 async function sendChapterPoll(job){
  const spec=pollSpec(job),previous=pollMetadata(spec.id);
@@ -193,59 +225,18 @@ async function sendChapterPoll(job){
 }
 
 
-function readChapterDecision(allRows,args){
- const rows=allRows.filter(row=>!allRows.some(parent=>parent!==row&&parent.contains(row)));
- const bodySelector='[data-pre-plain-text] .selectable-text, .copyable-text .selectable-text';
- const quoteSelector='[data-testid*="quoted"], [data-testid*="reply-preview"]';
- const bodies=row=>[...new Set([...row.querySelectorAll(bodySelector)].filter(node=>!node.closest(quoteSelector))
-  .map(node=>node.innerText.trim()).filter(Boolean))].join(' ').replace(/\s+/g,' ').toUpperCase();
- const draft=rows.findIndex(row=>[...row.querySelectorAll(bodySelector)].some(node=>
-  !node.closest(quoteSelector)&&node.innerText.includes('['+args.reference+']')));
- if(draft<0)return null;
- const optionsSeen=new Set();
- for(const row of rows.slice(draft+1)){
-  if(!row.closest('.message-out')&&!row.querySelector('[data-icon="tail-out"]'))continue;
-  const quotes=[...row.querySelectorAll(quoteSelector)].map(node=>node.innerText);
-  const baseQuote=quotes.some(text=>text.includes('['+args.reference+']')||text.includes('['+args.imageReference+']')||text.includes('Revision '+args.code));
-  const quoteOk=baseQuote||quotes.some(text=>text.includes('['+args.optionReferences.ok+']'));
-  const quoteNo=baseQuote||quotes.some(text=>text.includes('['+args.optionReferences.no+']'));
-  const body=bodies(row);
-  const option=/^(OK|NO) ([A-F0-9]{8})-OP(?: \[(BF-DIGEST:[A-F0-9]{12})\])?$/.exec(body);
-  if(option&&option[2]===args.code){
-   const answer=option[1].toLowerCase(),expected=args.optionReferences[answer].toUpperCase();
-   if(option[3]===expected&&!optionsSeen.has(answer)){optionsSeen.add(answer);continue;}
-   if(optionsSeen.has(answer)&&(!option[3]||option[3]===expected))return answer;
-  }
-  if(body==='OK '+args.code||(quoteOk&&body==='OK'))return 'ok';
-  if(body==='NO '+args.code||(quoteNo&&body==='NO'))return 'no';
- }
- return null;
-}
-
-async function inspectPollComposer(mode='meta'){
- if(busy)return {state:'busy'};busy=true;
- let opened=false,step='self';
- try{
-  if(!await linked())return {state:'unlinked'};
-  await self();
-  const input=page.locator('#main footer [contenteditable="true"][role="textbox"]');
-  if(await input.count()!==1||(await input.innerText()).trim())return {state:'existing_draft'};
-  step='attach';await page.getByRole('button',{name:/^(Adjuntar|Attach)$/i}).click();opened=true;
-  if(mode==='meta')return {state:'menu',menus:await page.getByRole('menu').allTextContents(),buttons:await page.getByRole('button').evaluateAll(es=>es.filter(e=>e.getClientRects().length).slice(-25).map(e=>({label:e.getAttribute('aria-label')||e.innerText,role:e.getAttribute('role')}))),poll:await page.getByText(/^(Encuesta|Poll)$/i,{exact:true}).evaluateAll(es=>es.map(e=>({tag:e.tagName,visible:!!e.getClientRects().length,parent:e.parentElement.outerHTML.slice(0,2400)})))};
-  const poll=page.getByRole('menuitem',{name:/Encuesta|Poll/i});
-  if(await poll.count()!==1)return {state:'poll_not_unique',matches:await poll.count()};
-  step='poll_entry';const entry=await poll.evaluate(e=>({disabled:!!e.closest('[aria-disabled="true"],button[disabled]'),role:e.getAttribute('role')}));if(entry.disabled)return {state:'poll_disabled',entry};if(!await poll.isVisible()||!await poll.isEnabled())return {state:'poll_unavailable'};await poll.press(mode==='space'?'Space':'Enter');step='poll_form';await page.waitForTimeout(1500);step='fields';
-  return {state:'composer',structure:await page.getByTestId('poll-question-input').evaluate(e=>e.parentElement.parentElement.parentElement.parentElement.outerHTML.slice(0,55000)),switches:await page.locator('[role=switch]').evaluateAll(es=>es.map(e=>({html:e.parentElement.outerHTML.slice(0,4000)}))),send:await page.locator('[data-icon=send]').evaluateAll(es=>es.map(e=>({html:e.parentElement.parentElement.outerHTML.slice(0,6000)}))),screen:(await page.screenshot()).toString('base64'),alerts:await page.locator('[role=alert],[aria-live=assertive]').allTextContents(),fields:await page.locator('input,textarea,[contenteditable="true"],[contenteditable="plaintext-only"]').evaluateAll(es=>es.filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,type:e.getAttribute('type'),role:e.getAttribute('role'),label:e.getAttribute('aria-label'),placeholder:e.getAttribute('placeholder'),'data-testid':e.getAttribute('data-testid')}))),buttons:await page.getByRole('button').evaluateAll(es=>es.filter(e=>e.getClientRects().length).slice(-20).map(e=>({name:e.getAttribute('aria-label')||e.innerText,testid:e.getAttribute('data-testid')}))),checkboxes:await page.getByRole('checkbox').evaluateAll(es=>es.map(e=>({label:e.getAttribute('aria-label'),checked:e.getAttribute('aria-checked')||e.checked})))};
- }catch(e){return {state:'ui_error',step,error:String(e.message).split('\n').slice(0,12).join(' ').slice(0,1200)};}finally{if(opened)await page.keyboard.press('Escape').catch(()=>{});busy=false;}
-}
-
 async function chapterReview(id) {
  if(busy)return {state:'busy'};busy=true;
  try{
   if(!await linked())return {state:'unlinked'};await self();
   const meta=pollMetadata(id);if(!meta)return {state:'awaiting_poll'};
   if(!await confirmedPoll(id+'-poll'))return {state:'awaiting_delivery'};
-  return {state:'awaiting_vote'};
+  const before=await pollCards(meta),answer=pollDecision(before,meta);
+  if(answer.state!=='answered')return answer;
+  await page.waitForTimeout(1500);
+  const after=await pollCards(meta),confirmed=pollDecision(after,meta);
+  if(confirmed.state!=='answered'||confirmed.decision!==answer.decision||after[0].messageId!==before[0].messageId)return {state:'poll_ambiguous'};
+  return {...answer,source:'whatsapp_poll',chapter:meta.chapter,version:meta.version,ref:id};
  }finally{busy=false;}
 }
 
@@ -329,12 +320,6 @@ const server=http.createServer(async(req,res)=>{
    if (!chapterJob.test(id)) return json(res, 400, { error: 'invalid_chapter_reference' });
    return json(res, 200, await chapterReview(id));
   }
-  if(u.pathname==='/diagnostics'&&u.searchParams.get('pollref')){
-   const id=u.searchParams.get('pollref');if(!chapterJob.test(id))return json(res,400,{error:'invalid_chapter_reference'});
-   if(busy)return json(res,200,{state:'busy'});busy=true;
-   try{await self();const meta=pollMetadata(id);return json(res,200,{meta,cards:meta?await pollCards(meta):[],screen:(await page.screenshot()).toString('base64'),mainText:(await page.locator('#main').innerText()).slice(-8000),pollElements:await page.locator('#main [data-testid*=poll]').evaluateAll(es=>es.map(e=>({testid:e.getAttribute('data-testid'),html:e.parentElement.outerHTML.slice(0,35000)}))),controls:await page.locator('svg title').evaluateAll(es=>es.filter(e=>/send/i.test(e.textContent)).map(e=>e.parentElement.parentElement.outerHTML.slice(0,6000)))});}finally{busy=false;}
-  }
-  if(u.pathname==='/diagnostics'&&['1','meta','space'].includes(u.searchParams.get('poll')))return json(res,200,await inspectPollComposer(u.searchParams.get('poll')));
   if(u.pathname==='/diagnostics'){
    const selected=await page.locator('button,[role="button"]').evaluateAll(es=>es.map(e=>({name:e.getAttribute('aria-label')||e.getAttribute('title')||'',visible:!!e.getClientRects().length})).filter(x=>/^(Nuevo chat|New chat)(\b|$)/i.test(x.name)));
    const selfTexts=await page.getByText(/(?:mismo número|mensajes a ti mismo|message yourself)/i).evaluateAll(es=>es.filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,text:e.textContent.trim().slice(0,140)})));
