@@ -150,7 +150,24 @@ function readChapterDecision(allRows,args){
  return null;
 }
 
+async function inspectPollComposer(){
+ if(busy)return {state:'busy'};busy=true;
+ let opened=false;
+ try{
+  if(!await linked())return {state:'unlinked'};
+  await self();
+  const input=page.locator('#main footer [contenteditable="true"][role="textbox"]');
+  if(await input.count()!==1||(await input.innerText()).trim())return {state:'existing_draft'};
+  await page.getByRole('button',{name:/^(Adjuntar|Attach)$/i}).click();opened=true;
+  const poll=page.getByText(/^(Encuesta|Poll)$/i,{exact:true});
+  if(await poll.count()!==1)return {state:'poll_not_unique',matches:await poll.count()};
+  await poll.click();
+  return {state:'composer',fields:await page.locator('input,[contenteditable="true"]').evaluateAll(es=>es.filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,type:e.getAttribute('type'),role:e.getAttribute('role'),label:e.getAttribute('aria-label'),placeholder:e.getAttribute('placeholder'),'data-testid':e.getAttribute('data-testid')}))),buttons:await page.getByRole('button').evaluateAll(es=>es.filter(e=>e.getClientRects().length).slice(-20).map(e=>({name:e.getAttribute('aria-label')||e.innerText,testid:e.getAttribute('data-testid')}))),checkboxes:await page.getByRole('checkbox').evaluateAll(es=>es.map(e=>({label:e.getAttribute('aria-label'),checked:e.getAttribute('aria-checked')||e.checked})))};
+ }finally{if(opened)await page.keyboard.press('Escape').catch(()=>{});busy=false;}
+}
+
 async function chapterReview(id) {
+ if(!fs.existsSync(path.join(PRIVATE,'chapter-polls',id+'.json')))return {state:'awaiting_poll'};
  if (busy) return { state: 'busy' };
  busy = true;
  try {
@@ -249,6 +266,7 @@ const server=http.createServer(async(req,res)=>{
    if (!chapterJob.test(id)) return json(res, 400, { error: 'invalid_chapter_reference' });
    return json(res, 200, await chapterReview(id));
   }
+  if(u.pathname==='/diagnostics'&&u.searchParams.get('poll')==='1')return json(res,200,await inspectPollComposer());
   if(u.pathname==='/diagnostics'){
    const selected=await page.locator('button,[role="button"]').evaluateAll(es=>es.map(e=>({name:e.getAttribute('aria-label')||e.getAttribute('title')||'',visible:!!e.getClientRects().length})).filter(x=>/^(Nuevo chat|New chat)(\b|$)/i.test(x.name)));
    const selfTexts=await page.getByText(/(?:mismo número|mensajes a ti mismo|message yourself)/i).evaluateAll(es=>es.filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,text:e.textContent.trim().slice(0,140)})));
