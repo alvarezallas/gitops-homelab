@@ -145,7 +145,7 @@ function savePoll(meta){
  fs.writeFileSync(temp,JSON.stringify(meta),{mode:0o600});fs.renameSync(temp,filename);
 }
 async function pollCards(meta){
- const rows=page.locator('#main .message-out').filter({hasText:meta.question});
+ const rows=page.locator('#main .message-out, #main [data-testid^="conv-msg-"], #main [data-testid="msg-container"]').filter({hasText:meta.question});
  return rows.evaluateAll((elements,question)=>elements.filter(e=>!elements.some(p=>p!==e&&p.contains(e))).map(e=>({
   text:e.innerText,html:e.outerHTML.slice(0,40000),question,
   sent:[...e.querySelectorAll('[data-icon="msg-check"],[data-icon="msg-dblcheck"],[data-icon="msg-dblcheck-ack"]')].some(n=>!!n.getClientRects().length),
@@ -332,7 +332,7 @@ const server=http.createServer(async(req,res)=>{
   if(u.pathname==='/diagnostics'&&u.searchParams.get('pollref')){
    const id=u.searchParams.get('pollref');if(!chapterJob.test(id))return json(res,400,{error:'invalid_chapter_reference'});
    if(busy)return json(res,200,{state:'busy'});busy=true;
-   try{await self();const meta=pollMetadata(id);return json(res,200,{meta,cards:meta?await pollCards(meta):[],controls:await page.locator('svg title').evaluateAll(es=>es.filter(e=>/send/i.test(e.textContent)).map(e=>e.parentElement.parentElement.outerHTML.slice(0,6000)))});}finally{busy=false;}
+   try{await self();const meta=pollMetadata(id);return json(res,200,{meta,cards:meta?await pollCards(meta):[],screen:(await page.screenshot()).toString('base64'),mainText:(await page.locator('#main').innerText()).slice(-8000),pollElements:await page.locator('#main [data-testid*=poll]').evaluateAll(es=>es.map(e=>({testid:e.getAttribute('data-testid'),html:e.parentElement.outerHTML.slice(0,35000)}))),controls:await page.locator('svg title').evaluateAll(es=>es.filter(e=>/send/i.test(e.textContent)).map(e=>e.parentElement.parentElement.outerHTML.slice(0,6000)))});}finally{busy=false;}
   }
   if(u.pathname==='/diagnostics'&&['1','meta','space'].includes(u.searchParams.get('poll')))return json(res,200,await inspectPollComposer(u.searchParams.get('poll')));
   if(u.pathname==='/diagnostics'){
