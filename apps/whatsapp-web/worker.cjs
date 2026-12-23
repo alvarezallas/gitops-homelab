@@ -320,6 +320,11 @@ const server=http.createServer(async(req,res)=>{
    if (!chapterJob.test(id)) return json(res, 400, { error: 'invalid_chapter_reference' });
    return json(res, 200, await chapterReview(id));
   }
+  if(u.pathname==='/diagnostics'&&u.searchParams.get('chapter')){
+   const id=u.searchParams.get('chapter');if(!chapterJob.test(id))return json(res,400,{error:'invalid_chapter_reference'});
+   if(busy)return json(res,200,{state:'busy'});busy=true;
+   try{if(!await linked())return json(res,200,{state:'unlinked'});await self();const meta=pollMetadata(id);const cards=meta?await pollCards(meta):[];return json(res,200,{id,phase:meta?.phase||null,cards:cards.map(({html,...card})=>card),decision:meta?pollDecision(cards,meta):{state:'awaiting_poll'}});}finally{busy=false;}
+  }
   if(u.pathname==='/diagnostics'){
    const selected=await page.locator('button,[role="button"]').evaluateAll(es=>es.map(e=>({name:e.getAttribute('aria-label')||e.getAttribute('title')||'',visible:!!e.getClientRects().length})).filter(x=>/^(Nuevo chat|New chat)(\b|$)/i.test(x.name)));
    const selfTexts=await page.getByText(/(?:mismo número|mensajes a ti mismo|message yourself)/i).evaluateAll(es=>es.filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,text:e.textContent.trim().slice(0,140)})));
