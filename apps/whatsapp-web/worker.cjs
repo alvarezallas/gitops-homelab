@@ -79,6 +79,7 @@ async function tick(){
    await input.press('Enter');
    }
    for(let i=0;i<30;i++){if(await confirmed(job.id)){await receipt(job,'sent');lastError=null;return;}await page.waitForTimeout(1000);}
+   if(/^mail-story-[a-f0-9]{16}-poll$/.test(job.id)&&await reconcilePollReceiptAfterReload(job.id)){await receipt(job,'sent');lastError=null;return;}
    throw new Error('send_result_not_confirmed');
   }catch(e){console.error('delivery_failed',job.id,e.name,String(e.message).split('\n').slice(0,3).join(' ').slice(0,350));lastError=/^[a-z_]+$/.test(e.message)?e.message:'browser_operation_failed';if(fs.existsSync(CP))await receipt(job,'uncertain');}
  }catch(e){lastError=/^[a-z0-9_]+$/.test(e.message)?e.message:'worker_failed';}
@@ -188,6 +189,20 @@ async function confirmedPoll(jobId){
  const confirmed=cards.length===1&&card.sent&&card.native&&card.outgoing&&card.question===meta.question&&card.viewVotes===1&&card.options.length===2&&card.options[0].text==='Publicar'&&card.options[1].text==='Rehacer'&&['Selecciona una opción.','Select one option.'].includes(card.hint);
  if(confirmed&&meta.phase!=='sent')savePoll({...meta,phase:'sent',sent_at:new Date().toISOString(),message_id:card.messageId});
  return confirmed;
+}
+async function reconcilePollReceiptAfterReload(id){
+ if(!/^mail-story-[a-f0-9]{16}-poll$/.test(id))return false;
+ const meta=pollMetadata(id.slice(0,-5));
+ if(!meta||!['armed','sent'].includes(meta.phase))return false;
+ // Acknowledgement recovery only: never replace an open poll or a user draft.
+ if(await page.getByTestId('poll-question-input').isVisible())return false;
+ const input=page.locator('#main footer [contenteditable="true"][role="textbox"]');
+ if(await input.count()!==1||(await input.innerText()).trim())return false;
+ await page.reload({waitUntil:'domcontentloaded',timeout:30000});
+ for(let i=0;i<20&&!await linked();i++)await page.waitForTimeout(1000);
+ if(!await linked())return false;
+ await dismissWelcome();await self();
+ return await confirmedPoll(id);
 }
 async function sendChapterPoll(job){
  const spec=pollSpec(job),previous=pollMetadata(spec.id);
