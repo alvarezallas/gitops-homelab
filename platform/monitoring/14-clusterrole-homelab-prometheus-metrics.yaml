@@ -14,5 +14,7 @@ rules:
   - pi3b1
   - pi3b2
   - pi3b3
+  - redmi-joyeuse
+  - rycen5
   verbs:
   - get
