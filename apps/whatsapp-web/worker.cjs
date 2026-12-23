@@ -171,7 +171,7 @@ async function pollCards(meta){
   const receipt=/^\s*(Enviado|Entregado|Leído|Sent|Delivered|Read)\s*$/i;
   return {
    messageId:e.getAttribute('data-id'),text:e.innerText,html:e.outerHTML.slice(0,40000),
-   native:!!bubble,outgoing:!!e.querySelector('[data-icon="tail-out"]')||e.classList.contains('message-out'),
+   native:!!bubble,creatorLabel:bubble?.getAttribute('aria-label')||'',outgoing:!!e.querySelector('[data-icon="tail-out"]')||e.classList.contains('message-out')||/^Encuesta hecha por ti(?:\s|$)/i.test(bubble?.getAttribute('aria-label')||''),
    question:bubble?.querySelector('[data-testid="selectable-text"]')?.innerText.trim()||'',
    hint:bubble?.querySelector('[data-testid="poll-selectable-options-hint"]')?.innerText.trim()||'',
    sent:[...e.querySelectorAll('[data-icon="msg-check"],[data-icon="msg-dblcheck"],[data-icon="msg-dblcheck-ack"]')].some(n=>!!n.getClientRects().length)||[...e.querySelectorAll('[data-testid="msg-meta"] [aria-label]')].some(n=>!!n.getClientRects().length&&receipt.test(n.getAttribute('aria-label')||'')),
