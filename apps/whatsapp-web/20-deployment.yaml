@@ -18,7 +18,7 @@ spec:
         bearsfamily.es/code-sha256: 260a6a8ff85be4304ef03cd5600dc0ab9a1565def451bfc150d99ecf30d443fb
     spec:
       nodeSelector:
-        kubernetes.io/hostname: pi5
+        kubernetes.io/hostname: rycen5
       tolerations:
       - key: node-role.kubernetes.io/control-plane
         operator: Exists
@@ -36,7 +36,7 @@ spec:
           localhostProfile: whatsapp-playwright.json
       initContainers:
       - name: dependencies
-        image: mcr.microsoft.com/playwright:v1.65.0-noble@sha256:ccf917390e8eea6cad2bb493313b9d8db2856ed41c24db0a6727eacc766fd273
+        image: mcr.microsoft.com/playwright:v1.65.0-noble@sha256:f6fe3cf9a493670b9a20f33597a807262abb25c40c31839ba4ac1dbc51fe7366
         command:
         - /bin/sh
         - -c
@@ -68,7 +68,7 @@ spec:
             memory: 384Mi
       containers:
       - name: worker
-        image: mcr.microsoft.com/playwright:v1.65.0-noble@sha256:ccf917390e8eea6cad2bb493313b9d8db2856ed41c24db0a6727eacc766fd273
+        image: mcr.microsoft.com/playwright:v1.65.0-noble@sha256:f6fe3cf9a493670b9a20f33597a807262abb25c40c31839ba4ac1dbc51fe7366
         command:
         - flock
         - --nonblock
@@ -140,7 +140,7 @@ spec:
       volumes:
       - name: data
         persistentVolumeClaim:
-          claimName: whatsapp-web-data
+          claimName: whatsapp-web-data-rycen5
       - name: code
         configMap:
           name: whatsapp-web-code
