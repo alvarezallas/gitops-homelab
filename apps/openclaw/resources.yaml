@@ -73,7 +73,7 @@ spec:
         - ip: 10.19.19.163
           hostnames: [openclaw.bearsfamily.es]
       nodeSelector:
-        kubernetes.io/hostname: pi5
+        kubernetes.io/hostname: rycen5
       tolerations:
         - key: node-role.kubernetes.io/control-plane
           operator: Exists
@@ -86,7 +86,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: install-config
-          image: ghcr.io/openclaw/openclaw@sha256:adc5f5e9654afa3056666cb8f42415a72b91631fc301b382d5771456fee95477
+          image: ghcr.io/openclaw/openclaw@sha256:4f97f60d52e67f4acad1934c10d2abd52ed1a586dd9a4acd0bd4e23a7d1d98cc
           command: [sh, -ec, 'umask 077; cp /etc/openclaw/openclaw.json /home/node/.openclaw/.openclaw.json.new; mv /home/node/.openclaw/.openclaw.json.new /home/node/.openclaw/openclaw.json; mkdir -p /work-tmp/private; chmod 700 /work-tmp/private']
           securityContext:
             allowPrivilegeEscalation: false
@@ -102,7 +102,7 @@ spec:
             - { name: tmp, mountPath: /work-tmp }
       containers:
         - name: gateway
-          image: ghcr.io/openclaw/openclaw@sha256:adc5f5e9654afa3056666cb8f42415a72b91631fc301b382d5771456fee95477
+          image: ghcr.io/openclaw/openclaw@sha256:4f97f60d52e67f4acad1934c10d2abd52ed1a586dd9a4acd0bd4e23a7d1d98cc
           command: [node, /app/dist/index.js, gateway, run]
           env:
             - name: HOME
@@ -155,7 +155,7 @@ spec:
       volumes:
         - name: state
           persistentVolumeClaim:
-            claimName: openclaw-home-pvc
+            claimName: openclaw-home-pvc-rycen5
         - name: config
           configMap:
             name: openclaw-config
