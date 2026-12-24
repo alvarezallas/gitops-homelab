@@ -16,7 +16,7 @@ spec:
         app: jellyfin
     spec:
       nodeSelector:
-        kubernetes.io/hostname: pi5
+        kubernetes.io/hostname: rycen5
       tolerations:
       - key: node-role.kubernetes.io/control-plane
         operator: Exists
@@ -104,7 +104,7 @@ spec:
       volumes:
       - name: config
         persistentVolumeClaim:
-          claimName: jellyfin-config
+          claimName: jellyfin-config-rycen5
       - name: media
         persistentVolumeClaim:
           claimName: jellyfin-media
