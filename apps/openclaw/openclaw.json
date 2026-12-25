@@ -23,6 +23,32 @@
       "allowedOrigins": [
         "https://openclaw.bearsfamily.es"
       ]
+    },
+    "nodes": {
+      "commands": {
+        "deny": [
+          "system.run",
+          "system.run.prepare",
+          "system.which",
+          "system.execApprovals.get",
+          "system.execApprovals.set",
+          "terminal.upload",
+          "fs.listDir",
+          "mcp.tools.call.v1",
+          "anthropic.claude.sessions.list.v1",
+          "anthropic.claude.sessions.read.v1",
+          "ollama.chat",
+          "ollama.models",
+          "desktop.stream"
+        ]
+      },
+      "pluginTools": {
+        "enabled": false
+      },
+      "browser": {
+        "mode": "manual",
+        "node": "PC-Bearsfamily"
+      }
     }
   },
   "agents": {
@@ -56,6 +82,13 @@
           "allowAgents": [
             "imagenes"
           ]
+        },
+        "tools": {
+          "deny": [
+            "browser",
+            "computer",
+            "nodes"
+          ]
         }
       },
       "imagenes": {
@@ -63,11 +96,34 @@
         "workspace": "/home/node/.openclaw/workspace-imagenes",
         "tools": {
           "deny": [
+            "agents_list",
+            "browser",
+            "computer",
+            "group:web",
+            "nodes",
             "sessions_spawn",
             "sessions_yield",
-            "subagents",
-            "agents_list",
-            "group:web"
+            "subagents"
+          ]
+        }
+      },
+      "pc": {
+        "name": "PC",
+        "workspace": "/home/node/.openclaw/workspace-pc",
+        "tools": {
+          "profile": "minimal",
+          "alsoAllow": [
+            "computer",
+            "browser",
+            "view_image",
+            "session_status"
+          ],
+          "deny": [
+            "gateway",
+            "group:runtime",
+            "group:fs",
+            "group:messaging",
+            "nodes"
           ]
         }
       }
@@ -90,7 +146,8 @@
             "id": "qwen3.5:4b",
             "name": "Qwen 3.5 4B",
             "input": [
-              "text"
+              "text",
+              "image"
             ],
             "contextWindow": 32768,
             "maxTokens": 4096
@@ -108,15 +165,17 @@
       "gateway",
       "group:runtime",
       "group:fs",
-      "browser",
       "group:messaging"
     ],
     "alsoAllow": [
       "agents_list",
+      "browser",
+      "computer",
       "image_generate",
       "sessions_spawn",
       "sessions_yield",
       "subagents",
+      "view_image",
       "web_fetch",
       "web_search"
     ],
@@ -143,7 +202,8 @@
     "enabled": false
   },
   "browser": {
-    "enabled": false
+    "enabled": true,
+    "defaultProfile": "pc"
   },
   "plugins": {
     "entries": {
