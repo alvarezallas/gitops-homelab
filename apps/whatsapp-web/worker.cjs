@@ -46,9 +46,13 @@ async function confirmed(id){
  },marker(id));
 }
 async function dismissWelcome(){
- const d=page.getByRole('dialog');if(await d.count()!==1)return;
- if(!(await d.innerText()).includes('Novedades en WhatsApp Web'))return;
- const b=d.getByRole('button',{name:'Continuar',exact:true});if(await b.count()===1)await b.click({timeout:10000});
+ const d=page.getByRole('dialog');const n=await d.count();if(n===0)return;
+ if(n===1&&(await d.innerText()).includes('Novedades en WhatsApp Web')){
+  const b=d.getByRole('button',{name:'Continuar',exact:true});if(await b.count()===1)await b.click({timeout:10000});return;
+ }
+ // Sin checkpoint ni envÃ­o en curso, cualquier diÃ¡logo abierto es residual y oculta el compositor.
+ await page.keyboard.press('Escape').catch(()=>{});
+ await page.waitForTimeout(500);
 }
 
 async function receipt(job,state){const r=await queue('receipt',{id:job.id,lease:job.lease,state});if(r.receipt?.id!==job.id)throw new Error('receipt_not_confirmed');fs.unlinkSync(CP);}
@@ -303,7 +307,8 @@ async function sendChapterImage(job) {
  const image = chapterImagePath(id);
  if (!fs.existsSync(image)) throw new Error('chapter_image_missing');
  const attach = page.getByRole('button', { name: /^(?:Adjuntar|Attach)$/i });
- await attach.click({ timeout: 10000 });
+ try { await attach.click({ timeout: 10000 }); }
+ catch (e) { await dismissWelcome(); await attach.click({ timeout: 10000 }); }
  const gallery = page.getByText(/^(?:Fotos y v[ií]deos|Photos & videos)$/i, { exact: true });
  const [chooser] = await Promise.all([
   page.waitForEvent('filechooser', { timeout: 10000 }),
