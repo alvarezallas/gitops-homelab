@@ -1,0 +1,31 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Application",
+  "metadata": {
+    "name": "homelab-knowledge",
+    "namespace": "argocd",
+    "annotations": {
+      "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+    }
+  },
+  "spec": {
+    "project": "homelab-platform",
+    "source": {
+      "repoURL": "git@github.com:alvarezallas/gitops-homelab.git",
+      "targetRevision": "main",
+      "path": "apps/knowledge"
+    },
+    "destination": {
+      "server": "https://kubernetes.default.svc",
+      "namespace": "knowledge"
+    },
+    "syncPolicy": {
+      "syncOptions": [
+        "ServerSideApply=true",
+        "ClientSideApplyMigration=false",
+        "FailOnSharedResource=true",
+        "CreateNamespace=true"
+      ]
+    }
+  }
+}

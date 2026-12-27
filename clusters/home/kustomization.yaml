@@ -21,3 +21,4 @@ resources:
 - n8n.yaml
 - whatsapp-web.yaml
 - openclaw.yaml
+- knowledge.json

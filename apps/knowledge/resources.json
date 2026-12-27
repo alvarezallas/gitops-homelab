@@ -1,0 +1,909 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "v1",
+      "kind": "Namespace",
+      "metadata": {
+        "name": "knowledge",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "PersistentVolume",
+      "metadata": {
+        "name": "knowledge-api-rycen5",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "capacity": {
+          "storage": "2Gi"
+        },
+        "accessModes": [
+          "ReadWriteOnce"
+        ],
+        "persistentVolumeReclaimPolicy": "Retain",
+        "storageClassName": "",
+        "local": {
+          "path": "/var/lib/homelab-apps/knowledge/api"
+        },
+        "nodeAffinity": {
+          "required": {
+            "nodeSelectorTerms": [
+              {
+                "matchExpressions": [
+                  {
+                    "key": "kubernetes.io/hostname",
+                    "operator": "In",
+                    "values": [
+                      "rycen5"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "PersistentVolumeClaim",
+      "metadata": {
+        "name": "knowledge-api",
+        "namespace": "knowledge",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "accessModes": [
+          "ReadWriteOnce"
+        ],
+        "storageClassName": "",
+        "volumeName": "knowledge-api-rycen5",
+        "resources": {
+          "requests": {
+            "storage": "2Gi"
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "PersistentVolume",
+      "metadata": {
+        "name": "knowledge-ollama-rycen5",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "capacity": {
+          "storage": "8Gi"
+        },
+        "accessModes": [
+          "ReadWriteOnce"
+        ],
+        "persistentVolumeReclaimPolicy": "Retain",
+        "storageClassName": "",
+        "local": {
+          "path": "/var/lib/homelab-apps/knowledge/ollama"
+        },
+        "nodeAffinity": {
+          "required": {
+            "nodeSelectorTerms": [
+              {
+                "matchExpressions": [
+                  {
+                    "key": "kubernetes.io/hostname",
+                    "operator": "In",
+                    "values": [
+                      "rycen5"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "PersistentVolumeClaim",
+      "metadata": {
+        "name": "knowledge-ollama",
+        "namespace": "knowledge",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "accessModes": [
+          "ReadWriteOnce"
+        ],
+        "storageClassName": "",
+        "volumeName": "knowledge-ollama-rycen5",
+        "resources": {
+          "requests": {
+            "storage": "8Gi"
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "PersistentVolume",
+      "metadata": {
+        "name": "knowledge-webui-rycen5",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "capacity": {
+          "storage": "2Gi"
+        },
+        "accessModes": [
+          "ReadWriteOnce"
+        ],
+        "persistentVolumeReclaimPolicy": "Retain",
+        "storageClassName": "",
+        "local": {
+          "path": "/var/lib/homelab-apps/knowledge/webui"
+        },
+        "nodeAffinity": {
+          "required": {
+            "nodeSelectorTerms": [
+              {
+                "matchExpressions": [
+                  {
+                    "key": "kubernetes.io/hostname",
+                    "operator": "In",
+                    "values": [
+                      "rycen5"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "PersistentVolumeClaim",
+      "metadata": {
+        "name": "knowledge-webui",
+        "namespace": "knowledge",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "accessModes": [
+          "ReadWriteOnce"
+        ],
+        "storageClassName": "",
+        "volumeName": "knowledge-webui-rycen5",
+        "resources": {
+          "requests": {
+            "storage": "2Gi"
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "knowledge-api",
+        "namespace": "knowledge",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "replicas": 1,
+        "strategy": {
+          "type": "Recreate"
+        },
+        "selector": {
+          "matchLabels": {
+            "app": "knowledge-api"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "knowledge-api"
+            }
+          },
+          "spec": {
+            "nodeSelector": {
+              "kubernetes.io/hostname": "rycen5"
+            },
+            "automountServiceAccountToken": false,
+            "securityContext": {
+              "fsGroup": 10001
+            },
+            "containers": [
+              {
+                "name": "api",
+                "image": "docker.io/bearsfamily/knowledge-api:20261227",
+                "imagePullPolicy": "Never",
+                "ports": [
+                  {
+                    "containerPort": 8000,
+                    "name": "http"
+                  }
+                ],
+                "resources": {
+                  "requests": {
+                    "cpu": "100m",
+                    "memory": "256Mi"
+                  },
+                  "limits": {
+                    "cpu": "2",
+                    "memory": "768Mi"
+                  }
+                },
+                "env": [
+                  {
+                    "name": "EMBED_URL",
+                    "value": "http://knowledge-ollama:11434"
+                  },
+                  {
+                    "name": "EMBED_MODEL",
+                    "value": "bge-m3"
+                  },
+                  {
+                    "name": "LLM_URL",
+                    "value": "https://openclaw.bearsfamily.es/_ollama"
+                  },
+                  {
+                    "name": "LLM_MODEL",
+                    "value": "qwen3.5:4b"
+                  }
+                ],
+                "envFrom": [
+                  {
+                    "secretRef": {
+                      "name": "knowledge-api"
+                    }
+                  },
+                  {
+                    "secretRef": {
+                      "name": "knowledge-llm"
+                    }
+                  }
+                ],
+                "volumeMounts": [
+                  {
+                    "name": "postgres-ca",
+                    "mountPath": "/certs",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "state",
+                    "mountPath": "/data"
+                  }
+                ],
+                "securityContext": {
+                  "allowPrivilegeEscalation": false,
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ]
+                  },
+                  "runAsUser": 10001,
+                  "runAsGroup": 10001,
+                  "readOnlyRootFilesystem": true
+                },
+                "readinessProbe": {
+                  "httpGet": {
+                    "path": "/readyz",
+                    "port": 8000
+                  },
+                  "initialDelaySeconds": 5,
+                  "periodSeconds": 10
+                },
+                "livenessProbe": {
+                  "httpGet": {
+                    "path": "/healthz",
+                    "port": 8000
+                  },
+                  "initialDelaySeconds": 15,
+                  "periodSeconds": 20
+                }
+              }
+            ],
+            "volumes": [
+              {
+                "name": "postgres-ca",
+                "secret": {
+                  "secretName": "postgres-ca"
+                }
+              },
+              {
+                "name": "state",
+                "persistentVolumeClaim": {
+                  "claimName": "knowledge-api"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "name": "knowledge-api",
+        "namespace": "knowledge",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "selector": {
+          "app": "knowledge-api"
+        },
+        "ports": [
+          {
+            "name": "http",
+            "port": 8000,
+            "targetPort": 8000,
+            "nodePort": 31010
+          }
+        ],
+        "type": "NodePort"
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "knowledge-wiki",
+        "namespace": "knowledge",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "replicas": 1,
+        "strategy": {
+          "type": "Recreate"
+        },
+        "selector": {
+          "matchLabels": {
+            "app": "knowledge-wiki"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "knowledge-wiki"
+            }
+          },
+          "spec": {
+            "nodeSelector": {
+              "kubernetes.io/hostname": "rycen5"
+            },
+            "automountServiceAccountToken": false,
+            "securityContext": {
+              "fsGroup": 10001
+            },
+            "containers": [
+              {
+                "name": "wiki",
+                "image": "ghcr.io/requarks/wiki@sha256:6932e9cb0fb56efb8cbcfa108ff4fb624eff4affaf245073ca26dabb0a85b1a7",
+                "imagePullPolicy": "IfNotPresent",
+                "ports": [
+                  {
+                    "containerPort": 3000,
+                    "name": "http"
+                  }
+                ],
+                "resources": {
+                  "requests": {
+                    "cpu": "100m",
+                    "memory": "256Mi"
+                  },
+                  "limits": {
+                    "cpu": "2",
+                    "memory": "1Gi"
+                  }
+                },
+                "env": [
+                  {
+                    "name": "DB_SSL",
+                    "value": "true"
+                  },
+                  {
+                    "name": "NODE_EXTRA_CA_CERTS",
+                    "value": "/certs/ca.crt"
+                  },
+                  {
+                    "name": "LOG_LEVEL",
+                    "value": "info"
+                  }
+                ],
+                "envFrom": [
+                  {
+                    "secretRef": {
+                      "name": "knowledge-wiki"
+                    }
+                  }
+                ],
+                "volumeMounts": [
+                  {
+                    "name": "postgres-ca",
+                    "mountPath": "/certs",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "wiki-config",
+                    "mountPath": "/wiki/config.yml",
+                    "subPath": "config.yml",
+                    "readOnly": true
+                  }
+                ],
+                "securityContext": {
+                  "allowPrivilegeEscalation": false,
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ]
+                  }
+                },
+                "readinessProbe": {
+                  "tcpSocket": {
+                    "port": 3000
+                  },
+                  "initialDelaySeconds": 10,
+                  "periodSeconds": 10
+                }
+              }
+            ],
+            "volumes": [
+              {
+                "name": "postgres-ca",
+                "secret": {
+                  "secretName": "postgres-ca"
+                }
+              },
+              {
+                "name": "wiki-config",
+                "configMap": {
+                  "name": "knowledge-wiki-config"
+                }
+              }
+            ],
+            "hostAliases": [
+              {
+                "ip": "10.19.19.163",
+                "hostnames": [
+                  "wiki.bearsfamily.es"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "name": "knowledge-wiki",
+        "namespace": "knowledge",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "selector": {
+          "app": "knowledge-wiki"
+        },
+        "ports": [
+          {
+            "name": "http",
+            "port": 3000,
+            "targetPort": 3000,
+            "nodePort": 31011
+          }
+        ],
+        "type": "NodePort"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+        "name": "knowledge-wiki-config",
+        "namespace": "knowledge",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "data": {
+        "config.yml": "port: 3000\nbindIP: 0.0.0.0\ndb:\n  host: '$(DB_HOST)'\n  port: 5432\n  user: '$(DB_USER)'\n  pass: '$(DB_PASS)'\n  db: '$(DB_NAME)'\n  schema: wiki\n  ssl: true\nlogLevel: info\nlogFormat: json\ndataPath: ./data\nscheduler:\n  workers: 1\npool:\n  max: 8\n"
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "knowledge-webui",
+        "namespace": "knowledge",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "replicas": 1,
+        "strategy": {
+          "type": "Recreate"
+        },
+        "selector": {
+          "matchLabels": {
+            "app": "knowledge-webui"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "knowledge-webui"
+            }
+          },
+          "spec": {
+            "nodeSelector": {
+              "kubernetes.io/hostname": "rycen5"
+            },
+            "automountServiceAccountToken": false,
+            "securityContext": {
+              "fsGroup": 10001
+            },
+            "containers": [
+              {
+                "name": "webui",
+                "image": "ghcr.io/open-webui/open-webui@sha256:89dc128359c27d7380dc6096b03a53d3a5e9740289e859086b25acd1a3762b47",
+                "imagePullPolicy": "IfNotPresent",
+                "ports": [
+                  {
+                    "containerPort": 8080,
+                    "name": "http"
+                  }
+                ],
+                "resources": {
+                  "requests": {
+                    "cpu": "100m",
+                    "memory": "256Mi"
+                  },
+                  "limits": {
+                    "cpu": "2",
+                    "memory": "2Gi"
+                  }
+                },
+                "env": [
+                  {
+                    "name": "WEBUI_NAME",
+                    "value": "BearsFamily \u00b7 Conocimiento"
+                  },
+                  {
+                    "name": "WEBUI_URL",
+                    "value": "https://conocimiento.bearsfamily.es"
+                  },
+                  {
+                    "name": "WEBUI_AUTH",
+                    "value": "true"
+                  },
+                  {
+                    "name": "ENABLE_SIGNUP",
+                    "value": "false"
+                  },
+                  {
+                    "name": "ENABLE_OLLAMA_API",
+                    "value": "false"
+                  },
+                  {
+                    "name": "ENABLE_OPENAI_API",
+                    "value": "true"
+                  },
+                  {
+                    "name": "OPENAI_API_BASE_URL",
+                    "value": "http://knowledge-api:8000/v1"
+                  },
+                  {
+                    "name": "DEFAULT_MODELS",
+                    "value": "bearsfamily-knowledge"
+                  },
+                  {
+                    "name": "ENABLE_EVALUATION_ARENA_MODELS",
+                    "value": "false"
+                  },
+                  {
+                    "name": "ENABLE_COMMUNITY_SHARING",
+                    "value": "false"
+                  },
+                  {
+                    "name": "ENABLE_VERSION_UPDATE_CHECK",
+                    "value": "false"
+                  },
+                  {
+                    "name": "ENABLE_PERSISTENT_CONFIG",
+                    "value": "false"
+                  },
+                  {
+                    "name": "DATABASE_POOL_SIZE",
+                    "value": "5"
+                  },
+                  {
+                    "name": "DATABASE_POOL_MAX_OVERFLOW",
+                    "value": "2"
+                  },
+                  {
+                    "name": "RAG_EMBEDDING_ENGINE",
+                    "value": "ollama"
+                  },
+                  {
+                    "name": "RAG_OLLAMA_BASE_URL",
+                    "value": "http://knowledge-ollama:11434"
+                  },
+                  {
+                    "name": "RAG_EMBEDDING_MODEL",
+                    "value": "bge-m3"
+                  },
+                  {
+                    "name": "RAG_RERANKING_MODEL_AUTO_UPDATE",
+                    "value": "false"
+                  },
+                  {
+                    "name": "RAG_EMBEDDING_MODEL_AUTO_UPDATE",
+                    "value": "false"
+                  },
+                  {
+                    "name": "HF_HUB_OFFLINE",
+                    "value": "1"
+                  },
+                  {
+                    "name": "DO_NOT_TRACK",
+                    "value": "true"
+                  },
+                  {
+                    "name": "ANONYMIZED_TELEMETRY",
+                    "value": "false"
+                  }
+                ],
+                "envFrom": [
+                  {
+                    "secretRef": {
+                      "name": "knowledge-webui"
+                    }
+                  }
+                ],
+                "volumeMounts": [
+                  {
+                    "name": "postgres-ca",
+                    "mountPath": "/certs",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "state",
+                    "mountPath": "/app/backend/data"
+                  }
+                ],
+                "securityContext": {
+                  "allowPrivilegeEscalation": false,
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ]
+                  }
+                },
+                "readinessProbe": {
+                  "httpGet": {
+                    "path": "/health",
+                    "port": 8080
+                  },
+                  "initialDelaySeconds": 30,
+                  "periodSeconds": 15,
+                  "failureThreshold": 12
+                }
+              }
+            ],
+            "volumes": [
+              {
+                "name": "postgres-ca",
+                "secret": {
+                  "secretName": "postgres-ca"
+                }
+              },
+              {
+                "name": "state",
+                "persistentVolumeClaim": {
+                  "claimName": "knowledge-webui"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "name": "knowledge-webui",
+        "namespace": "knowledge",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "selector": {
+          "app": "knowledge-webui"
+        },
+        "ports": [
+          {
+            "name": "http",
+            "port": 8080,
+            "targetPort": 8080,
+            "nodePort": 31012
+          }
+        ],
+        "type": "NodePort"
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "knowledge-ollama",
+        "namespace": "knowledge",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "replicas": 1,
+        "strategy": {
+          "type": "Recreate"
+        },
+        "selector": {
+          "matchLabels": {
+            "app": "knowledge-ollama"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "knowledge-ollama"
+            }
+          },
+          "spec": {
+            "nodeSelector": {
+              "kubernetes.io/hostname": "rycen5"
+            },
+            "automountServiceAccountToken": false,
+            "securityContext": {
+              "fsGroup": 10001
+            },
+            "containers": [
+              {
+                "name": "ollama",
+                "image": "docker.io/ollama/ollama:0.40.26",
+                "imagePullPolicy": "IfNotPresent",
+                "ports": [
+                  {
+                    "containerPort": 11434,
+                    "name": "http"
+                  }
+                ],
+                "resources": {
+                  "requests": {
+                    "cpu": "100m",
+                    "memory": "256Mi"
+                  },
+                  "limits": {
+                    "cpu": "3",
+                    "memory": "3Gi"
+                  }
+                },
+                "env": [
+                  {
+                    "name": "OLLAMA_HOST",
+                    "value": "0.0.0.0:11434"
+                  },
+                  {
+                    "name": "OLLAMA_MODELS",
+                    "value": "/models"
+                  },
+                  {
+                    "name": "OLLAMA_NUM_PARALLEL",
+                    "value": "1"
+                  },
+                  {
+                    "name": "OLLAMA_MAX_LOADED_MODELS",
+                    "value": "1"
+                  },
+                  {
+                    "name": "OLLAMA_KEEP_ALIVE",
+                    "value": "10m"
+                  }
+                ],
+                "envFrom": [],
+                "volumeMounts": [
+                  {
+                    "name": "postgres-ca",
+                    "mountPath": "/certs",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "state",
+                    "mountPath": "/models"
+                  }
+                ],
+                "securityContext": {
+                  "allowPrivilegeEscalation": false,
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ]
+                  }
+                }
+              }
+            ],
+            "volumes": [
+              {
+                "name": "postgres-ca",
+                "secret": {
+                  "secretName": "postgres-ca"
+                }
+              },
+              {
+                "name": "state",
+                "persistentVolumeClaim": {
+                  "claimName": "knowledge-ollama"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "name": "knowledge-ollama",
+        "namespace": "knowledge",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "selector": {
+          "app": "knowledge-ollama"
+        },
+        "ports": [
+          {
+            "name": "http",
+            "port": 11434,
+            "targetPort": 11434
+          }
+        ]
+      }
+    }
+  ]
+}
