@@ -20,7 +20,7 @@ El transporte SSH verifica la huella de pi5. El script remoto consulta dos fuent
 
 Usar exclusivamente las herramientas de navegador/CUA documentadas para Edge habitual (browser 3). No leer cookies, perfiles, red interna ni endpoints no publicados desde scripts. No crear un navegador headless ni guardar contraseña o sesión en pi5.
 
-1. Abrir o reutilizar https://www.dondominio.com/admin/account/api/304864-AAAU/ y obtener estado actual después de cargar. Si requiere login/MFA/CAPTCHA, detenerse e informar al usuario; no eludir controles ni pedir que pegue contraseñas en el chat.
+1. Abrir o reutilizar https://www.dondominio.com/admin/account/api/304864-AAAU/ y obtener estado actual después de cargar. Si aparece el formulario de login normal, intentar una sola vez iniciar sesión mediante el autocompletado de la credencial de DonDominio guardada por el usuario en Edge, según el apartado siguiente. Si no está disponible o requiere MFA/CAPTCHA/Windows Hello, detenerse e informar. No eludir controles ni pedir que pegue contraseñas en el chat.
 2. Leer el enlace IP permitidas; abrir su formulario normal y observar ambos campos. Si IP1 ya es `desired_ip`, no guardar otra vez: cerrar/cancelar y verificar API. Si IP1 es `recorded_allowed_ip`, sustituirla por `desired_ip`. Si IP1 tiene otro valor, detenerse: podría ser una edición del usuario. Mantener IP2 exactamente como esté; si ya contiene desired_ip o hay ambigüedad, detenerse y explicar.
 3. Antes de guardar, comprobar en DOM visible que IP1 es exactamente la IP consensuada y que IP2 se conserva. Guardar con el botón Modificar en otra llamada, y verificar el resultado visible. Recargar y volver a observar el valor persistido. No tocar API Password, usuarios, saldo, contratos ni DNS.
 4. Verificar de nuevo las fuentes de IP y el acceso API desde pi5, y solo entonces registrar el nuevo estado:
@@ -35,6 +35,19 @@ C:\Users\aalva\Documents\Codex\ia-workspace-runtime\speakr-pc\venv\Scripts\pytho
 
 ## Límites
 
-La tarea local de Codex necesita PC disponible, acceso SSH a pi5, Edge conectado y sesión válida en DonDominio. Consume la cuota actual de Codex; no usa una API de pago nueva. Comprobación cada hora al minuto 05, antes de las ventanas de renovación de las 03:17 y 15:17 Madrid cuando el equipo esté disponible. No garantiza evitar todo fallo transitorio: un cambio entre la comprobación y el CronJob, PC apagado o sesión caducada puede retrasar la actualización.
+La tarea local de Codex necesita PC disponible, acceso SSH a pi5, Edge conectado y sesión válida o autocompletado utilizable de DonDominio. Consume la cuota actual de Codex; no usa una API de pago nueva. Comprobación cada hora al minuto 05, antes de las ventanas de renovación de las 03:17 y 15:17 Madrid cuando el equipo esté disponible. No garantiza evitar todo fallo transitorio: un cambio entre la comprobación y el CronJob, PC apagado, credencial no disponible o verificación adicional puede retrasar la actualización.
 
 No se simula un cambio de IP real ampliando la lista: se prueban los guardas con mocks y la comprobación real sin cambios. No confundir la prueba sin cambios con una recuperación real desde otro origen.
+
+## Login por autocompletado de Edge (preparado; prueba pendiente)
+
+El usuario pidió que la tarea haga login sola. Usar únicamente la credencial guardada por el propio usuario para el origen HTTPS exacto `www.dondominio.com`, a través del formulario normal y controles de autocompletado que exponga el navegador.
+
+- Comprobar dominio y ausencia de aviso TLS antes de interactuar. Si ya hay sesión válida, continuar sin cerrar sesión.
+- En el formulario normal, enfocar el campo y seleccionar la sugerencia de DonDominio si está expuesta mediante CUA. Comprobar que hay usuario y contraseña oculta rellenados, sin revelar ni imprimir el valor de contraseña ni acceder a él con scripts. Si no hay autocompletado accesible, informar; no improvisar otra vía de obtención de contraseña.
+- Hacer un solo intento con el botón Iniciar sesión. Después verificar que vuelve al panel de API correcto y muestra Estado del acceso Activo antes de cambiar IP.
+- Detenerse ante MFA, CAPTCHA, desbloqueo de Windows, error de credenciales o cuenta inesperada. No desactivar protecciones, repetir intentos para probar claves ni pedir secretos en el chat.
+- Está bloqueado el control automatizado de páginas internas del gestor de contraseñas de Edge. No intentar acceder por otra URL interna, ventana nativa, archivos de perfil, cookies, CDP o base de datos. El formulario público normal con autocompletado constituye la alternativa; no extraer la contraseña del almacén.
+- No guardar contraseña del panel en Git, prompt, conocimiento, Kubernetes ni pi5. La API Password no sirve para login del panel y no debe reutilizarse.
+
+Estado de configuración: instrucciones y tarea actualizadas; sesión actualmente válida. No se ha comprobado si existe una credencial guardada ni probado un login nuevo. El usuario debe guardar su credencial mediante la UI propia de Edge si no la tenía, y avisar para una prueba controlada. No afirmar login autónomo funcionando hasta esa prueba.
