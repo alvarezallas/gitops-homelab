@@ -238,7 +238,7 @@
             "containers": [
               {
                 "name": "api",
-                "image": "docker.io/bearsfamily/knowledge-api:20261227",
+                "image": "docker.io/bearsfamily/knowledge-api:20261227.2",
                 "imagePullPolicy": "Never",
                 "ports": [
                   {
@@ -283,6 +283,11 @@
                   {
                     "secretRef": {
                       "name": "knowledge-llm"
+                    }
+                  },
+                  {
+                    "secretRef": {
+                      "name": "knowledge-wiki-publisher"
                     }
                   }
                 ],
@@ -840,6 +845,10 @@
                   {
                     "name": "OLLAMA_KEEP_ALIVE",
                     "value": "10m"
+                  },
+                  {
+                    "name": "OLLAMA_NO_CLOUD",
+                    "value": "true"
                   }
                 ],
                 "envFrom": [],
@@ -901,6 +910,154 @@
             "name": "http",
             "port": 11434,
             "targetPort": 11434
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "knowledge-docling",
+        "namespace": "knowledge",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "replicas": 1,
+        "strategy": {
+          "type": "Recreate"
+        },
+        "selector": {
+          "matchLabels": {
+            "app": "knowledge-docling"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "knowledge-docling"
+            }
+          },
+          "spec": {
+            "nodeSelector": {
+              "kubernetes.io/hostname": "rycen5"
+            },
+            "automountServiceAccountToken": false,
+            "securityContext": {
+              "fsGroup": 10001
+            },
+            "containers": [
+              {
+                "name": "docling",
+                "image": "ghcr.io/docling-project/docling-serve-cpu:v1.43.0",
+                "imagePullPolicy": "IfNotPresent",
+                "ports": [
+                  {
+                    "containerPort": 5001,
+                    "name": "http"
+                  }
+                ],
+                "resources": {
+                  "requests": {
+                    "cpu": "100m",
+                    "memory": "256Mi"
+                  },
+                  "limits": {
+                    "cpu": "2",
+                    "memory": "3Gi"
+                  }
+                },
+                "env": [
+                  {
+                    "name": "DOCLING_SERVE_ENABLE_UI",
+                    "value": "false"
+                  },
+                  {
+                    "name": "DOCLING_SERVE_ENABLE_REMOTE_SERVICES",
+                    "value": "false"
+                  },
+                  {
+                    "name": "DOCLING_SERVE_ENABLE_API_DOCS",
+                    "value": "false"
+                  },
+                  {
+                    "name": "UVICORN_WORKERS",
+                    "value": "1"
+                  },
+                  {
+                    "name": "OMP_NUM_THREADS",
+                    "value": "2"
+                  },
+                  {
+                    "name": "DOCLING_SERVE_API_KEY",
+                    "valueFrom": {
+                      "secretKeyRef": {
+                        "name": "knowledge-api",
+                        "key": "INGEST_TOKEN"
+                      }
+                    }
+                  }
+                ],
+                "envFrom": [],
+                "volumeMounts": [
+                  {
+                    "name": "postgres-ca",
+                    "mountPath": "/certs",
+                    "readOnly": true
+                  }
+                ],
+                "securityContext": {
+                  "allowPrivilegeEscalation": false,
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ]
+                  }
+                },
+                "readinessProbe": {
+                  "httpGet": {
+                    "path": "/health",
+                    "port": 5001
+                  },
+                  "initialDelaySeconds": 20,
+                  "periodSeconds": 15,
+                  "failureThreshold": 12
+                }
+              }
+            ],
+            "volumes": [
+              {
+                "name": "postgres-ca",
+                "secret": {
+                  "secretName": "postgres-ca"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "name": "knowledge-docling",
+        "namespace": "knowledge",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "selector": {
+          "app": "knowledge-docling"
+        },
+        "ports": [
+          {
+            "name": "http",
+            "port": 5001,
+            "targetPort": 5001
           }
         ]
       }

@@ -8,6 +8,7 @@ from psycopg.types.json import Jsonb
 from fastapi import FastAPI,Request,HTTPException
 from fastapi.responses import PlainTextResponse,StreamingResponse
 from prometheus_client import Counter,Gauge,generate_latest,CONTENT_TYPE_LATEST
+from markdown_it import MarkdownIt
 
 ROOT=Path('/data/sources'); ROOT.mkdir(parents=True,exist_ok=True)
 WRITE_LOCK=threading.Lock(); CHAT_LOCK=threading.Semaphore(1)
@@ -85,7 +86,7 @@ def search(query,limit=6):
    if seen.get(path,0)>=2:continue
    doc=c.execute('SELECT title,revision,updated_at,sha256 FROM documents WHERE path=%s',(path,)).fetchone()
    seen[path]=seen.get(path,0)+1
-   output.append({'path':path,'heading':heading,'excerpt':content,'title':doc[0],'revision':doc[1],'updated_at':doc[2].isoformat(),'sha256':doc[3],'url':'https://wiki.bearsfamily.es/'+quote(path.removesuffix('.md')),'score':round(hit['score'],5)})
+   output.append({'path':path,'heading':heading,'excerpt':content,'title':doc[0],'revision':doc[1],'updated_at':doc[2].isoformat(),'sha256':doc[3],'url':'https://wiki.bearsfamily.es/'+quote(path.removesuffix('.md').lower()),'score':round(hit['score'],5)})
    if len(output)>=limit:break
   return output
 @app.get('/search')
@@ -147,6 +148,32 @@ def reindex(request:Request):
   refresh_metrics();LAST.set(time.time());INGEST.labels('success').inc();return {'changed':changed,'deleted':len(deleted),'documents':len(incoming)}
  except Exception:
   INGEST.labels('failed').inc();raise
+ finally:WRITE_LOCK.release()
+@app.post('/admin/wiki-sync')
+def wiki_sync(request:Request):
+ auth(request,True)
+ if not WRITE_LOCK.acquire(False):raise HTTPException(409,'Publication in progress')
+ try:
+  publication=json.loads((ROOT/'publication.json').read_text());mapfile=ROOT/'wiki-map.json';mapping=json.loads(mapfile.read_text()) if mapfile.exists() else {}
+  updated=0;conflicts=[];base='http://knowledge-wiki:3000/_api/sites/'+os.environ['WIKI_SITE_ID']+'/pages'
+  with httpx.Client(timeout=90,headers={'Authorization':'Bearer '+os.environ['WIKI_API_KEY'],'Host':'wiki.bearsfamily.es'}) as client:
+   for d in publication['documents']:
+    path=validpath(d['path']);content=d['content'];sha=hashlib.sha256(content.encode()).hexdigest();old=mapping.get(path)
+    if old and old['sha']==sha:continue
+    title=next((x[2:].strip() for x in content.splitlines() if x.startswith('# ')),path)
+    render=MarkdownIt('commonmark',{'html':False}).enable('table').render(content)
+    render=re.sub(r'href="([A-Za-z0-9._-]+)\.md(#[^"]*)?"',lambda m:'href="/homelab/'+m[1].lower()+(m[2] or '')+'"',render)
+    values={'path':path.removesuffix('.md').lower(),'title':title,'editor':'markdown','content':content,'render':render,'publishState':'published','isBrowsable':True,'isSearchable':True,'reasonForChange':'Publicación controlada desde Markdown original'}
+    if old:
+     current=client.get(base+'/'+old['id'],params={'withContent':'true'});current.raise_for_status();body=current.json();page=body.get('page',body)
+     actual=hashlib.sha256((page.get('content') or '').encode()).hexdigest()
+     if actual!=old['sha']:conflicts.append(path);continue
+     r=client.patch(base+'/'+old['id'],json=values)
+    else:r=client.post(base,json=values)
+    r.raise_for_status();value=r.json()
+    if not value.get('ok',False):raise ValueError('Wiki rejected publication')
+    mapping[path]={'id':value['page']['id'],'sha':sha};mapfile.write_text(json.dumps(mapping));updated+=1
+  return {'updated':updated,'conflicts':conflicts,'tracked':len(mapping)}
  finally:WRITE_LOCK.release()
 @app.post('/v1/chat/completions')
 async def chat(request:Request):
