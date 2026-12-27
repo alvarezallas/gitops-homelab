@@ -2,7 +2,7 @@
   "name": "Homelab \u00b7 Conocimiento \u00b7 publicaci\u00f3n e \u00edndice",
   "nodes": [
     {
-      "id": "0b30f2ac-441e-4541-8235-069a5db9cf5e",
+      "id": "e2a14390-69c0-4d89-a619-a8de9141bb0c",
       "name": "Cada 5 minutos",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -22,7 +22,7 @@
       ]
     },
     {
-      "id": "48c7236a-9a37-41a6-b440-0e21a3c35362",
+      "id": "e72cd6dc-8b10-4c6b-9d76-dd0a6efc5764",
       "name": "Ejecuci\u00f3n autenticada",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -42,10 +42,10 @@
           "name": "BearsFamily Knowledge publisher"
         }
       },
-      "webhookId": "8f6c54e0-c23b-4fd7-94a3-0b488f2270ed"
+      "webhookId": "6737ccc7-f4eb-46ad-9e37-eed600c8a9a4"
     },
     {
-      "id": "9a3d35d4-13ae-4887-83dc-63b0014a3677",
+      "id": "98efdc27-de2a-42bf-ac5c-264fc0660bb9",
       "name": "Publicar wiki",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -73,20 +73,7 @@
       "waitBetweenTries": 5000
     },
     {
-      "id": "14c108a8-0b33-43a8-938a-8df716ba6584",
-      "name": "Comprobar conflictos",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "parameters": {
-        "jsCode": "if (($input.first().json.conflicts || []).length) throw new Error('Conflicto: edici\u00f3n web pendiente de revisi\u00f3n; no se ha sobrescrito'); return $input.all();"
-      },
-      "position": [
-        500,
-        50
-      ]
-    },
-    {
-      "id": "58737ae7-fdd9-48f3-be4c-dc5dfda9f265",
+      "id": "ee84450a-1aeb-437c-9e7f-a6bdafa152a9",
       "name": "Actualizar \u00edndice",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -109,6 +96,52 @@
           "name": "BearsFamily Knowledge publisher"
         }
       }
+    },
+    {
+      "id": "141ff89f-b472-46cd-81bb-46e43b558231",
+      "name": "Sin conflictos",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b8514007-3f08-4e72-a84c-d50d6b4cf5f5",
+              "leftValue": "={{ $json.conflicts.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "position": [
+        500,
+        50
+      ]
+    },
+    {
+      "id": "bf3da88d-f5a1-40dd-92b1-89a5a40c24b3",
+      "name": "Revisi\u00f3n necesaria",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "parameters": {
+        "errorMessage": "Conflicto en la wiki: revisar edici\u00f3n antes de publicar; no se ha sobrescrito."
+      },
+      "position": [
+        750,
+        220
+      ]
     }
   ],
   "connections": {
@@ -138,18 +171,25 @@
       "main": [
         [
           {
-            "node": "Comprobar conflictos",
+            "node": "Sin conflictos",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Comprobar conflictos": {
+    "Sin conflictos": {
       "main": [
         [
           {
             "node": "Actualizar \u00edndice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Revisi\u00f3n necesaria",
             "type": "main",
             "index": 0
           }
@@ -163,5 +203,6 @@
     "executionTimeout": 1800,
     "saveDataSuccessExecution": "none",
     "saveDataErrorExecution": "all"
-  }
+  },
+  "versionId": "971c8ea1-5a27-4f5a-a5c1-2816df657913"
 }
