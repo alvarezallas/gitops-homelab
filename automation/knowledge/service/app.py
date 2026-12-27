@@ -165,11 +165,11 @@ def wiki_sync(request:Request):
  if not WRITE_LOCK.acquire(False):raise HTTPException(409,'Publication in progress')
  try:
   publication=json.loads((ROOT/'publication.json').read_text());mapfile=ROOT/'wiki-map.json';mapping=json.loads(mapfile.read_text()) if mapfile.exists() else {}
-  updated=0;conflicts=[];base='http://knowledge-wiki:3000/_api/sites/'+os.environ['WIKI_SITE_ID']+'/pages'
+  updated=0;retired=0;conflicts=[];base='http://knowledge-wiki:3000/_api/sites/'+os.environ['WIKI_SITE_ID']+'/pages'
   with httpx.Client(timeout=90,headers={'Authorization':'Bearer '+os.environ['WIKI_API_KEY'],'Host':'wiki.bearsfamily.es'}) as client:
    for d in publication['documents']:
     path=validpath(d['path']);content=d['content'];sha=hashlib.sha256(content.encode()).hexdigest();old=mapping.get(path)
-    if old and old['sha']==sha:continue
+    if old and old['sha']==sha and not old.get('retired'):continue
     title=next((x[2:].strip() for x in content.splitlines() if x.startswith('# ')),path)
     render=MarkdownIt('commonmark',{'html':False}).enable('table').render(content)
     render=re.sub(r'href="([A-Za-z0-9._-]+)\.md(#[^"]*)?"',lambda m:'href="/homelab/'+m[1].lower()+(m[2] or '')+'"',render)
@@ -183,7 +183,14 @@ def wiki_sync(request:Request):
     r.raise_for_status();value=r.json()
     if not value.get('ok',False):raise ValueError('Wiki rejected publication')
     mapping[path]={'id':value['page']['id'],'sha':sha};mapfile.write_text(json.dumps(mapping));updated+=1
-  return {'updated':updated,'conflicts':conflicts,'tracked':len(mapping)}
+   incoming={d['path'] for d in publication['documents']}
+   for path,old in mapping.items():
+    if path in incoming or old.get('retired'):continue
+    current=client.get(base+'/'+old['id'],params={'withContent':'true'});current.raise_for_status();body=current.json();page=body.get('page',body)
+    if hashlib.sha256((page.get('content') or '').encode()).hexdigest()!=old['sha']:conflicts.append(path);continue
+    r=client.patch(base+'/'+old['id'],json={'publishState':'draft','isBrowsable':False,'isSearchable':False,'reasonForChange':'Fuente retirada: conservar historial sin publicarla'});r.raise_for_status()
+    old['retired']=True;mapfile.write_text(json.dumps(mapping));retired+=1
+  return {'updated':updated,'retired':retired,'conflicts':conflicts,'tracked':len(mapping)}
  finally:WRITE_LOCK.release()
 @app.post('/v1/chat/completions')
 async def chat(request:Request):
@@ -200,7 +207,7 @@ async def chat(request:Request):
    async with httpx.AsyncClient(timeout=240) as c:
     r=await c.post(os.environ['LLM_URL']+'/api/chat',headers={'Authorization':'Bearer '+os.environ['LLM_TOKEN']},json={'model':os.getenv('LLM_MODEL','qwen3.5:4b'),'messages':[{'role':'system','content':system},{'role':'user','content':query}],'stream':False,'think':False,'options':{'num_ctx':8192,'num_predict':700,'temperature':.15}})
     r.raise_for_status();answer=r.json()['message']['content']
-   answer+='\n\n**Fuentes:**\n'+'\n'.join(f"{i+1}. [{s['title']} — {s['heading']}]({s['url']}) · {s['updated_at'][:10]}" for i,s in enumerate(sources))
+   answer+='\n\n**Fuentes:**\n'+'\n'.join(f"{i+1}. [{s['title']} — {s['heading']}]({s['url']}) · indexado {s['updated_at'][:10]}" for i,s in enumerate(sources))
  except httpx.HTTPError:raise HTTPException(503,'Qwen local no disponible; la wiki y la búsqueda siguen operativas')
  finally:CHAT_LOCK.release()
  ident='chatcmpl-'+secrets.token_hex(8)
