@@ -238,7 +238,7 @@
             "containers": [
               {
                 "name": "api",
-                "image": "docker.io/bearsfamily/knowledge-api:20261227.2",
+                "image": "docker.io/bearsfamily/knowledge-api:20261227.3",
                 "imagePullPolicy": "Never",
                 "ports": [
                   {
@@ -343,6 +343,14 @@
                 "persistentVolumeClaim": {
                   "claimName": "knowledge-api"
                 }
+              }
+            ],
+            "hostAliases": [
+              {
+                "ip": "10.19.19.163",
+                "hostnames": [
+                  "openclaw.bearsfamily.es"
+                ]
               }
             ]
           }
@@ -983,6 +991,18 @@
                     "value": "false"
                   },
                   {
+                    "name": "DOCLING_SERVE_MAX_NUM_PAGES",
+                    "value": "100"
+                  },
+                  {
+                    "name": "DOCLING_SERVE_MAX_FILE_SIZE",
+                    "value": "33554432"
+                  },
+                  {
+                    "name": "DOCLING_SERVE_MAX_SOURCES_PER_REQUEST",
+                    "value": "1"
+                  },
+                  {
                     "name": "UVICORN_WORKERS",
                     "value": "1"
                   },
@@ -1060,6 +1080,250 @@
             "targetPort": 5001
           }
         ]
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "PersistentVolume",
+      "metadata": {
+        "name": "knowledge-attachments-nas",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "capacity": {
+          "storage": "10Gi"
+        },
+        "accessModes": [
+          "ReadWriteMany"
+        ],
+        "persistentVolumeReclaimPolicy": "Retain",
+        "storageClassName": "",
+        "mountOptions": [
+          "nfsvers=4.1"
+        ],
+        "nfs": {
+          "server": "10.19.19.164",
+          "path": "/mnt/d01tb/knowledge/attachments"
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "PersistentVolumeClaim",
+      "metadata": {
+        "name": "knowledge-attachments",
+        "namespace": "knowledge",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "accessModes": [
+          "ReadWriteMany"
+        ],
+        "storageClassName": "",
+        "volumeName": "knowledge-attachments-nas",
+        "resources": {
+          "requests": {
+            "storage": "10Gi"
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "PersistentVolume",
+      "metadata": {
+        "name": "knowledge-backups-nas",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "capacity": {
+          "storage": "30Gi"
+        },
+        "accessModes": [
+          "ReadWriteMany"
+        ],
+        "persistentVolumeReclaimPolicy": "Retain",
+        "storageClassName": "",
+        "mountOptions": [
+          "nfsvers=4.1"
+        ],
+        "nfs": {
+          "server": "10.19.19.164",
+          "path": "/mnt/d08tb/knowledge-backups"
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "PersistentVolumeClaim",
+      "metadata": {
+        "name": "knowledge-backups",
+        "namespace": "knowledge",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "accessModes": [
+          "ReadWriteMany"
+        ],
+        "storageClassName": "",
+        "volumeName": "knowledge-backups-nas",
+        "resources": {
+          "requests": {
+            "storage": "30Gi"
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "batch/v1",
+      "kind": "CronJob",
+      "metadata": {
+        "name": "knowledge-backup",
+        "namespace": "knowledge",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "schedule": "41 3 * * *",
+        "timeZone": "Europe/Madrid",
+        "concurrencyPolicy": "Forbid",
+        "suspend": false,
+        "successfulJobsHistoryLimit": 3,
+        "failedJobsHistoryLimit": 3,
+        "jobTemplate": {
+          "spec": {
+            "template": {
+              "spec": {
+                "nodeSelector": {
+                  "kubernetes.io/hostname": "rycen5"
+                },
+                "automountServiceAccountToken": false,
+                "restartPolicy": "Never",
+                "securityContext": {
+                  "runAsUser": 10001,
+                  "runAsGroup": 10001,
+                  "fsGroup": 10001
+                },
+                "containers": [
+                  {
+                    "name": "backup",
+                    "image": "docker.io/bearsfamily/knowledge-api:20261227.3",
+                    "imagePullPolicy": "Never",
+                    "command": [
+                      "python",
+                      "/app/backup.py"
+                    ],
+                    "envFrom": [
+                      {
+                        "secretRef": {
+                          "name": "knowledge-backup"
+                        }
+                      }
+                    ],
+                    "volumeMounts": [
+                      {
+                        "name": "postgres-ca",
+                        "mountPath": "/certs",
+                        "readOnly": true
+                      },
+                      {
+                        "name": "api",
+                        "mountPath": "/data",
+                        "readOnly": true
+                      },
+                      {
+                        "name": "webui",
+                        "mountPath": "/webui-data",
+                        "readOnly": true
+                      },
+                      {
+                        "name": "attachments",
+                        "mountPath": "/attachments",
+                        "readOnly": true
+                      },
+                      {
+                        "name": "backups",
+                        "mountPath": "/backups"
+                      },
+                      {
+                        "name": "private-export",
+                        "mountPath": "/private-export",
+                        "readOnly": true
+                      }
+                    ],
+                    "resources": {
+                      "requests": {
+                        "cpu": "100m",
+                        "memory": "128Mi"
+                      },
+                      "limits": {
+                        "cpu": "1",
+                        "memory": "768Mi"
+                      }
+                    },
+                    "securityContext": {
+                      "allowPrivilegeEscalation": false,
+                      "capabilities": {
+                        "drop": [
+                          "ALL"
+                        ]
+                      }
+                    }
+                  }
+                ],
+                "volumes": [
+                  {
+                    "name": "postgres-ca",
+                    "secret": {
+                      "secretName": "postgres-ca"
+                    }
+                  },
+                  {
+                    "name": "private-export",
+                    "secret": {
+                      "secretName": "knowledge-private-export"
+                    }
+                  },
+                  {
+                    "name": "api",
+                    "persistentVolumeClaim": {
+                      "claimName": "knowledge-api"
+                    }
+                  },
+                  {
+                    "name": "webui",
+                    "persistentVolumeClaim": {
+                      "claimName": "knowledge-webui"
+                    }
+                  },
+                  {
+                    "name": "attachments",
+                    "persistentVolumeClaim": {
+                      "claimName": "knowledge-attachments"
+                    }
+                  },
+                  {
+                    "name": "backups",
+                    "persistentVolumeClaim": {
+                      "claimName": "knowledge-backups"
+                    }
+                  }
+                ]
+              }
+            },
+            "backoffLimit": 1,
+            "activeDeadlineSeconds": 1200
+          }
+        }
       }
     }
   ]

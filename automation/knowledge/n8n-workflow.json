@@ -1,0 +1,167 @@
+{
+  "name": "Homelab \u00b7 Conocimiento \u00b7 publicaci\u00f3n e \u00edndice",
+  "nodes": [
+    {
+      "id": "0b30f2ac-441e-4541-8235-069a5db9cf5e",
+      "name": "Cada 5 minutos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "48c7236a-9a37-41a6-b440-0e21a3c35362",
+      "name": "Ejecuci\u00f3n autenticada",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "homelab-knowledge-sync",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "position": [
+        0,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "UmwrPkiqVwMwIRmq",
+          "name": "BearsFamily Knowledge publisher"
+        }
+      },
+      "webhookId": "8f6c54e0-c23b-4fd7-94a3-0b488f2270ed"
+    },
+    {
+      "id": "9a3d35d4-13ae-4887-83dc-63b0014a3677",
+      "name": "Publicar wiki",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "http://knowledge-api.knowledge.svc:8000/admin/wiki-sync",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "position": [
+        250,
+        50
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "UmwrPkiqVwMwIRmq",
+          "name": "BearsFamily Knowledge publisher"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "14c108a8-0b33-43a8-938a-8df716ba6584",
+      "name": "Comprobar conflictos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "if (($input.first().json.conflicts || []).length) throw new Error('Conflicto: edici\u00f3n web pendiente de revisi\u00f3n; no se ha sobrescrito'); return $input.all();"
+      },
+      "position": [
+        500,
+        50
+      ]
+    },
+    {
+      "id": "58737ae7-fdd9-48f3-be4c-dc5dfda9f265",
+      "name": "Actualizar \u00edndice",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "http://knowledge-api.knowledge.svc:8000/admin/reindex",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 1200000
+        }
+      },
+      "position": [
+        750,
+        50
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "UmwrPkiqVwMwIRmq",
+          "name": "BearsFamily Knowledge publisher"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Cada 5 minutos": {
+      "main": [
+        [
+          {
+            "node": "Publicar wiki",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecuci\u00f3n autenticada": {
+      "main": [
+        [
+          {
+            "node": "Publicar wiki",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publicar wiki": {
+      "main": [
+        [
+          {
+            "node": "Comprobar conflictos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comprobar conflictos": {
+      "main": [
+        [
+          {
+            "node": "Actualizar \u00edndice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Madrid",
+    "executionTimeout": 1800,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  }
+}

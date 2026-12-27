@@ -1,5 +1,5 @@
 """Private, single-owner knowledge retrieval. Original files remain authoritative."""
-import os,json,hashlib,time,re,threading,secrets,math
+import os,json,hashlib,time,re,threading,secrets,math,subprocess
 from pathlib import Path
 from contextlib import asynccontextmanager
 from urllib.parse import quote
@@ -120,6 +120,16 @@ async def publish(request:Request):
  try:
   # Durable stage only. Incremental indexing is separate so publishers never wait for CPU embeddings.
   target=ROOT/'publication.json';tmp=ROOT/'publication.tmp';tmp.write_bytes(raw);tmp.replace(target)
+  history=ROOT.parent/'history';history.mkdir(exist_ok=True)
+  def git(*args):return subprocess.run(['git','-C',str(history),*args],check=True,capture_output=True,text=True).stdout
+  if not (history/'.git').exists():
+   git('init','-b','main');git('config','user.name','BearsFamily Knowledge Publisher');git('config','user.email','knowledge-publisher@bearsfamily.es')
+  for old in history.glob('homelab/*.md'):
+   if old.relative_to(history).as_posix() not in paths:old.unlink()
+  for d in docs:
+   dest=history/validpath(d['path']);dest.parent.mkdir(exist_ok=True);dest.write_text(d['content'])
+  git('add','--all')
+  if git('status','--porcelain').strip():git('commit','--quiet','-m',str(data.get('revision','working-tree'))[:160])
   return {'staged':len(docs),'revision':str(data.get('revision','working-tree'))[:160]}
  finally:WRITE_LOCK.release()
 @app.post('/admin/reindex')
