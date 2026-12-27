@@ -8,7 +8,7 @@
   "spec": {
     "schedule": "17 3,15 * * *",
     "timeZone": "Europe/Madrid",
-    "suspend": true,
+    "suspend": false,
     "concurrencyPolicy": "Forbid",
     "startingDeadlineSeconds": 3600,
     "successfulJobsHistoryLimit": 2,
