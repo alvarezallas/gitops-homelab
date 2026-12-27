@@ -21,7 +21,7 @@ class Provider:
   if int(d.get('queryInfo',{}).get('total',0))>1000:raise RuntimeError('DNS zone too large for this narrowly scoped hook')
   return d.get('dns',[])
  def create(self,value):
-  d=self.call('service/dnscreate',name=OWNER,type='TXT',value=value,ttl=60)
+  d=self.call('service/dnscreate',name=OWNER,type='TXT',value=value,ttl=600)
   matches=[r for r in d.get('dns',[]) if r.get('name','').rstrip('.')==OWNER and r.get('type')=='TXT' and r.get('value')==value]
   if len(matches)!=1:raise RuntimeError('Unexpected create response; inspect ACME record privately')
   return str(matches[0]['entityID'])
