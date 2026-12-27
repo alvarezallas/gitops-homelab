@@ -39,7 +39,7 @@ La tarea local de Codex necesita PC disponible, acceso SSH a pi5, Edge conectado
 
 No se simula un cambio de IP real ampliando la lista: se prueban los guardas con mocks y la comprobación real sin cambios. No confundir la prueba sin cambios con una recuperación real desde otro origen.
 
-## Login por autocompletado de Edge (preparado; prueba pendiente)
+## Login por autocompletado de Edge (verificado el 27/12/2026)
 
 El usuario pidió que la tarea haga login sola. Usar únicamente la credencial guardada por el propio usuario para el origen HTTPS exacto `www.dondominio.com`, a través del formulario normal y controles de autocompletado que exponga el navegador.
 
@@ -50,4 +50,4 @@ El usuario pidió que la tarea haga login sola. Usar únicamente la credencial g
 - Está bloqueado el control automatizado de páginas internas del gestor de contraseñas de Edge. No intentar acceder por otra URL interna, ventana nativa, archivos de perfil, cookies, CDP o base de datos. El formulario público normal con autocompletado constituye la alternativa; no extraer la contraseña del almacén.
 - No guardar contraseña del panel en Git, prompt, conocimiento, Kubernetes ni pi5. La API Password no sirve para login del panel y no debe reutilizarse.
 
-Estado de configuración: instrucciones y tarea actualizadas; sesión actualmente válida. No se ha comprobado si existe una credencial guardada ni probado un login nuevo. El usuario debe guardar su credencial mediante la UI propia de Edge si no la tenía, y avisar para una prueba controlada. No afirmar login autónomo funcionando hasta esa prueba.
+Prueba real completada el 27/12/2026 después de que el usuario guardara la credencial y cerrara un popup de extensión que bloqueaba la automatización. Se partió del formulario público sin sesión autenticada, con usuario autocompletado y contraseña oculta. Un clic en Iniciar sesión abrió el dashboard autenticado y después el panel API mostró Estado del acceso Activo e IP autorizada. No se leyó, extrajo ni copió la contraseña, y no se accedió al gestor interno. No hizo falta MFA/CAPTCHA/Windows Hello en este intento; podrían aparecer en otro acceso y requerir intervención. No se cambiaron IP, DNS, certificados ni configuración de seguridad durante la prueba. No se cerró una sesión válida para forzarla: ya se estaba en la portada sin sesión autenticada comprobada.
