@@ -1,5 +1,5 @@
 """Private, single-owner knowledge retrieval. Original files remain authoritative."""
-import os,json,hashlib,time,re,threading,secrets,math,subprocess
+import os,json,hashlib,time,re,threading,secrets,math,subprocess,asyncio
 from pathlib import Path
 from contextlib import asynccontextmanager
 from urllib.parse import quote
@@ -9,9 +9,15 @@ from fastapi import FastAPI,Request,HTTPException
 from fastapi.responses import PlainTextResponse,StreamingResponse
 from prometheus_client import Counter,Gauge,generate_latest,CONTENT_TYPE_LATEST
 from markdown_it import MarkdownIt
+from chat_queue import ChatQueue,ChatQueueFull,ChatQueueTimeout
 
 ROOT=Path('/data/sources'); ROOT.mkdir(parents=True,exist_ok=True)
-WRITE_LOCK=threading.Lock(); CHAT_LOCK=threading.Semaphore(1)
+WRITE_LOCK=threading.Lock()
+CHAT_ACTIVE=Gauge('knowledge_chat_active','Active local-model request')
+CHAT_WAITING=Gauge('knowledge_chat_waiting','Requests waiting for the local model')
+CHAT_RESULTS=Counter('knowledge_chat_total','Chat outcomes',['result'])
+def chat_state(active,waiting):CHAT_ACTIVE.set(active);CHAT_WAITING.set(waiting)
+CHAT_QUEUE=ChatQueue(max_pending=4,wait_seconds=240,on_state=chat_state)
 DOCS=Gauge('knowledge_documents','Current indexed documents')
 CHUNKS=Gauge('knowledge_chunks','Current indexed chunks')
 INGEST=Counter('knowledge_ingestion_total','Ingestion runs',['result'])
@@ -103,7 +109,7 @@ def status(request:Request):
  auth(request)
  with db() as c:
   n=c.execute('select count(*) from documents').fetchone()[0];m=c.execute('select count(*) from chunks').fetchone()[0];last=c.execute('select finished_at,revision,changed,deleted from ingestion_log order by id desc limit 1').fetchone()
- return {'documents':n,'chunks':m,'last_ingestion':{'at':last[0].isoformat(),'revision':last[1],'changed':last[2],'deleted':last[3]} if last else None}
+ return {'documents':n,'chunks':m,'last_ingestion':{'at':last[0].isoformat(),'revision':last[1],'changed':last[2],'deleted':last[3]} if last else None,'chat':{'active':CHAT_QUEUE.active,'waiting':CHAT_QUEUE.pending-CHAT_QUEUE.active,'capacity':CHAT_QUEUE.max_pending}}
 @app.post('/admin/publish')
 async def publish(request:Request):
  auth(request,True)
@@ -197,9 +203,17 @@ async def chat(request:Request):
  auth(request);data=await request.json();messages=data.get('messages',[])
  query=next((m.get('content','') for m in reversed(messages) if m.get('role')=='user'),'')
  if not isinstance(query,str) or len(query)>12000:raise HTTPException(400,'Text question required')
- sources=await __import__('asyncio').to_thread(search,query,6)
- if not CHAT_LOCK.acquire(False):raise HTTPException(429,'Local model busy; retry shortly')
- try:
+ async def answer_question():
+  async with CHAT_QUEUE.slot():
+   sources=await asyncio.to_thread(search,query,6)
+   try:
+    async with asyncio.timeout(240):
+     answer=await generate_answer(query,sources)
+    CHAT_RESULTS.labels('success').inc();return answer
+   except (httpx.HTTPError,TimeoutError):
+    CHAT_RESULTS.labels('upstream_error').inc()
+    raise HTTPException(503,'Qwen local no está disponible en este momento; la wiki y la búsqueda siguen operativas') from None
+ async def generate_answer(query,sources):
   if not sources:answer='No encuentro evidencia suficiente en la documentación indexada. Prueba con el nombre del servicio o del procedimiento.'
   else:
    context='\n\n'.join(f"[{i+1}] {s['path']} — {s['heading']}\n{s['excerpt']}" for i,s in enumerate(sources))
@@ -208,14 +222,30 @@ async def chat(request:Request):
     r=await c.post(os.environ['LLM_URL']+'/api/chat',headers={'Authorization':'Bearer '+os.environ['LLM_TOKEN']},json={'model':os.getenv('LLM_MODEL','qwen3.5:4b'),'messages':[{'role':'system','content':system},{'role':'user','content':query}],'stream':False,'think':False,'options':{'num_ctx':8192,'num_predict':700,'temperature':.15}})
     r.raise_for_status();answer=r.json()['message']['content']
    answer+='\n\n**Fuentes:**\n'+'\n'.join(f"{i+1}. [{s['title']} — {s['heading']}]({s['url']}) · indexado {s['updated_at'][:10]}" for i,s in enumerate(sources))
- except httpx.HTTPError:raise HTTPException(503,'Qwen local no disponible; la wiki y la búsqueda siguen operativas')
- finally:CHAT_LOCK.release()
+  return answer
  ident='chatcmpl-'+secrets.token_hex(8)
  if data.get('stream'):
   async def events():
-   obj={'id':ident,'object':'chat.completion.chunk','created':int(time.time()),'model':'bearsfamily-knowledge','choices':[{'index':0,'delta':{'role':'assistant','content':answer},'finish_reason':None}]}
-   yield 'data: '+json.dumps(obj)+'\n\n';obj['choices']=[{'index':0,'delta':{},'finish_reason':'stop'}];yield 'data: '+json.dumps(obj)+'\n\n';yield 'data: [DONE]\n\n'
+   task=asyncio.create_task(answer_question())
+   try:
+    yield ': conectado\n\n'
+    while not task.done():
+     done,_=await asyncio.wait({task},timeout=10)
+     if not done:yield ': esperando modelo local\n\n'
+    answer=await task
+    obj={'id':ident,'object':'chat.completion.chunk','created':int(time.time()),'model':'bearsfamily-knowledge','choices':[{'index':0,'delta':{'role':'assistant','content':answer},'finish_reason':None}]}
+    yield 'data: '+json.dumps(obj)+'\n\n';obj['choices']=[{'index':0,'delta':{},'finish_reason':'stop'}];yield 'data: '+json.dumps(obj)+'\n\n';yield 'data: [DONE]\n\n'
+   except (ChatQueueFull,ChatQueueTimeout):
+    CHAT_RESULTS.labels('queue_limit').inc();yield 'data: '+json.dumps({'error':{'message':'Hay varias consultas pendientes. Espera un momento y vuelve a intentarlo.','type':'local_queue_limit','code':'queue_limit'}})+'\n\n';yield 'data: [DONE]\n\n'
+   except HTTPException as error:
+    yield 'data: '+json.dumps({'error':{'message':error.detail,'type':'local_model_unavailable','code':'upstream_unavailable'}})+'\n\n';yield 'data: [DONE]\n\n'
+   finally:
+    if not task.done():task.cancel()
+    await asyncio.gather(task,return_exceptions=True)
   return StreamingResponse(events(),media_type='text/event-stream')
+ try:answer=await answer_question()
+ except (ChatQueueFull,ChatQueueTimeout):
+  CHAT_RESULTS.labels('queue_limit').inc();raise HTTPException(429,'Hay varias consultas pendientes. Espera un momento y vuelve a intentarlo.',headers={'Retry-After':'15'}) from None
  return {'id':ident,'object':'chat.completion','created':int(time.time()),'model':'bearsfamily-knowledge','choices':[{'index':0,'message':{'role':'assistant','content':answer},'finish_reason':'stop'}]}
 @app.post('/mcp')
 async def mcp(request:Request):

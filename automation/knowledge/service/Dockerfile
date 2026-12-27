@@ -6,6 +6,7 @@ COPY requirements.txt .
 COPY requirements.lock .
 RUN pip install -r requirements.lock
 COPY app.py .
+COPY chat_queue.py .
 COPY backup.py .
 USER 10001:10001
 EXPOSE 8000

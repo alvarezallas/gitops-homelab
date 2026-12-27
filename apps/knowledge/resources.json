@@ -238,7 +238,7 @@
             "containers": [
               {
                 "name": "api",
-                "image": "docker.io/bearsfamily/knowledge-api:20261227.4",
+                "image": "docker.io/bearsfamily/knowledge-api:20261228.1",
                 "imagePullPolicy": "Never",
                 "ports": [
                   {
@@ -695,6 +695,30 @@
                   },
                   {
                     "name": "ANONYMIZED_TELEMETRY",
+                    "value": "false"
+                  },
+                  {
+                    "name": "ENABLE_TITLE_GENERATION",
+                    "value": "false"
+                  },
+                  {
+                    "name": "ENABLE_TAGS_GENERATION",
+                    "value": "false"
+                  },
+                  {
+                    "name": "ENABLE_FOLLOW_UP_GENERATION",
+                    "value": "false"
+                  },
+                  {
+                    "name": "ENABLE_AUTOCOMPLETE_GENERATION",
+                    "value": "false"
+                  },
+                  {
+                    "name": "ENABLE_RETRIEVAL_QUERY_GENERATION",
+                    "value": "false"
+                  },
+                  {
+                    "name": "ENABLE_SEARCH_QUERY_GENERATION",
                     "value": "false"
                   }
                 ],
