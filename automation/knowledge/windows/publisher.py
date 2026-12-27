@@ -1,0 +1,37 @@
+"""Windows publisher: reads selected Markdown and stages a private snapshot. Never edits the source."""
+import pathlib,json,hashlib,urllib.request,ctypes,ctypes.wintypes,re,sys,datetime
+PRIVATE=pathlib.Path('C:/Users/aalva/Documents/Codex/ia-workspace-runtime/knowledge-stack/private')
+class BLOB(ctypes.Structure):_fields_=[('size',ctypes.wintypes.DWORD),('data',ctypes.POINTER(ctypes.c_ubyte))]
+def dpapi(data,protect=False):
+ buffer=ctypes.create_string_buffer(data);src=BLOB(len(data),ctypes.cast(buffer,ctypes.POINTER(ctypes.c_ubyte)));dst=BLOB()
+ fn=ctypes.windll.crypt32.CryptProtectData if protect else ctypes.windll.crypt32.CryptUnprotectData
+ args=(ctypes.byref(src),None,None,None,None,1,ctypes.byref(dst))
+ if not fn(*args):raise ctypes.WinError()
+ try:return ctypes.string_at(dst.data,dst.size)
+ finally:ctypes.windll.kernel32.LocalFree(dst.data)
+def main():
+ cfg=json.loads(dpapi((PRIVATE/'access.dpapi').read_bytes()))
+ if '--show-access' in sys.argv:
+  print('Wiki: https://wiki.bearsfamily.es\nChat: https://conocimiento.bearsfamily.es\nUsuario:',cfg['admin_email'],'\nContraseña inicial:',cfg['admin_password']);return
+ if '--show-mcp' in sys.argv:
+  print(json.dumps({'mcpServers':{'bearsfamily-knowledge':{'url':'https://kb-api.bearsfamily.es/mcp','headers':{'Authorization':'Bearer '+cfg['read_token']}}}},indent=2));return
+ docs=[]
+ for p in sorted(pathlib.Path('D:/ia-workspace/knowledge/homelab').glob('*.md')):
+  content=p.read_text(encoding='utf-8-sig')
+  if re.search(r'-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----|\bghp_[A-Za-z0-9]{30,}',content):raise ValueError('Publication aborted: potential secret in '+p.name)
+  docs.append({'path':'homelab/'+p.name,'content':content})
+ revision=hashlib.sha256(json.dumps(docs,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
+ state=PRIVATE/'publisher-state.json'
+ if state.exists() and json.loads(state.read_text()).get('revision')==revision and '--force' not in sys.argv:
+  print('No document changes');return
+ payload={'revision':'working-tree:'+revision,'documents':docs}
+ request=urllib.request.Request('https://kb-api.bearsfamily.es/admin/publish',json.dumps(payload,ensure_ascii=False).encode(),{'Authorization':'Bearer '+cfg['ingest_token'],'Content-Type':'application/json'})
+ with urllib.request.urlopen(request,timeout=60) as response:result=json.load(response)
+ state.write_text(json.dumps({'at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'revision':revision,'result':result}))
+ print('Staged',len(docs),'documents',revision[:12])
+if __name__=='__main__':
+ try:main()
+ except Exception as error:
+  if '--show-access' not in sys.argv and '--show-mcp' not in sys.argv:
+   (PRIVATE/'publisher-error.json').write_text(json.dumps({'at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'error_type':type(error).__name__}))
+  raise
