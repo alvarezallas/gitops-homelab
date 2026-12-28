@@ -4,7 +4,7 @@ const endMarker = '<!-- /bearsfamily-knowledge:managed -->';
 const guidance = `${marker}
 ## Conocimiento privado de Bearsfamily
 
-Para preguntas sobre nuestro homelab, consulta primero su conocimiento privado. Tienes dos herramientas diferidas del Gateway: knowledge_search y knowledge_read. No son herramientas del nodo Windows.
+Para preguntas sobre nuestros proyectos, consulta primero el conocimiento privado compartido. Busca por el nombre del proyecto; homelab es solo uno de ellos. Tienes dos herramientas diferidas del Gateway: knowledge_search y knowledge_read. No son herramientas del nodo Windows.
 Invócalas mediante dispatch_action, con estos identificadores exactos:
 - Buscar: {"id":"openclaw:bearsfamily-knowledge:knowledge_search","args":{"query":"consulta concreta"}}
 - Leer: {"id":"openclaw:bearsfamily-knowledge:knowledge_read","args":{"path":"homelab/00-estado-vigente.md"}}

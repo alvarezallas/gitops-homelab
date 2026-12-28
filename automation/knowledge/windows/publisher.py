@@ -1,5 +1,6 @@
 """Windows publisher: reads selected Markdown and stages a private snapshot. Never edits the source."""
 import pathlib,json,hashlib,urllib.request,ctypes,ctypes.wintypes,re,sys,datetime
+from corpus_policy import collect
 PRIVATE=pathlib.Path('C:/Users/aalva/Documents/Codex/ia-workspace-runtime/knowledge-stack/private')
 class BLOB(ctypes.Structure):_fields_=[('size',ctypes.wintypes.DWORD),('data',ctypes.POINTER(ctypes.c_ubyte))]
 def dpapi(data,protect=False):
@@ -15,11 +16,10 @@ def main():
   print('Wiki: https://wiki.bearsfamily.es\nChat: https://conocimiento.bearsfamily.es\nUsuario:',cfg['admin_email'],'\nContraseña inicial:',cfg['admin_password']);return
  if '--show-mcp' in sys.argv:
   print(json.dumps({'mcpServers':{'bearsfamily-knowledge':{'url':'https://kb-api.bearsfamily.es/mcp','headers':{'Authorization':'Bearer '+cfg['read_token']}}}},indent=2));return
- docs=[]
- for p in sorted(pathlib.Path('D:/ia-workspace/knowledge/homelab').glob('*.md')):
-  content=p.read_text(encoding='utf-8-sig')
-  if re.search(r'-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----|\bghp_[A-Za-z0-9]{30,}',content):raise ValueError('Publication aborted: potential secret in '+p.name)
-  docs.append({'path':'homelab/'+p.name,'content':content})
+ docs,excluded=collect('D:/ia-workspace/knowledge')
+ report={'documents':len(docs),'projects':sorted({d['path'].split('/')[0] for d in docs}),'excluded':excluded,'sessions_included':False}
+ (PRIVATE/'publication-audit.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
+ if '--audit' in sys.argv:print(json.dumps(report,ensure_ascii=False));return
  revision=hashlib.sha256(json.dumps(docs,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
  state=PRIVATE/'publisher-state.json'
  if state.exists() and json.loads(state.read_text()).get('revision')==revision and '--force' not in sys.argv:

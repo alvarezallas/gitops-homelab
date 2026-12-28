@@ -7,6 +7,8 @@ COPY requirements.lock .
 RUN pip install -r requirements.lock
 COPY app.py .
 COPY chat_queue.py .
+COPY document_paths.py .
+COPY corpus_policy.py .
 COPY backup.py .
 USER 10001:10001
 EXPOSE 8000
