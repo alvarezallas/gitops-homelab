@@ -1,0 +1,86 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "secrets.infisical.com/v1beta1",
+      "kind": "InfisicalConnection",
+      "metadata": {
+        "name": "infisical-pilot",
+        "namespace": "infisical-pilot",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "address": "http://127.0.0.1:8085"
+      }
+    },
+    {
+      "apiVersion": "secrets.infisical.com/v1beta1",
+      "kind": "InfisicalAuth",
+      "metadata": {
+        "name": "infisical-pilot",
+        "namespace": "infisical-pilot",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "infisicalConnectionRef": {
+          "name": "infisical-pilot",
+          "namespace": "infisical-pilot"
+        },
+        "method": "universal",
+        "universal": {
+          "clientIdRef": {
+            "name": "infisical-pilot-universal",
+            "namespace": "infisical-pilot",
+            "key": "clientId"
+          },
+          "clientSecretRef": {
+            "name": "infisical-pilot-universal",
+            "namespace": "infisical-pilot",
+            "key": "clientSecret"
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "secrets.infisical.com/v1beta1",
+      "kind": "InfisicalStaticSecret",
+      "metadata": {
+        "name": "infisical-pilot",
+        "namespace": "infisical-pilot",
+        "annotations": {
+          "argocd.argoproj.io/sync-options": "Prune=false,Delete=false"
+        }
+      },
+      "spec": {
+        "infisicalAuthRef": {
+          "name": "infisical-pilot",
+          "namespace": "infisical-pilot"
+        },
+        "syncOptions": {
+          "refreshInterval": "60s",
+          "instantUpdates": false
+        },
+        "sources": [
+          {
+            "projectId": "fb1e059b-4b0b-4f0f-8330-da3d128b5102",
+            "environmentSlug": "prod",
+            "secretPath": "/"
+          }
+        ],
+        "targets": [
+          {
+            "name": "infisical-pilot-synced",
+            "namespace": "infisical-pilot",
+            "kind": "Secret",
+            "creationPolicy": "Orphan"
+          }
+        ]
+      }
+    }
+  ]
+}
