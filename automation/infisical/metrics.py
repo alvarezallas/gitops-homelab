@@ -18,6 +18,9 @@ def collect():
  backup=load('backup-last.json');values['infisical_backup_last_success_timestamp_seconds']=epoch(backup.get('finished_at','')) if backup.get('decrypt_verified') and backup.get('copy_verified') else 0
  renewal=load('credential-maintenance-last.json');values['infisical_credentials_last_success_timestamp_seconds']=epoch(renewal.get('checked_at',''))
  restore=load('restore-proof.json');values['infisical_restore_verified']=int(restore.get('status')=='complete' and restore.get('decryption_verified',False));values['infisical_restore_verification_timestamp_seconds']=epoch(restore.get('updated_at',''))
+ sync=load('cluster-sync-last.json');values['infisical_cluster_sync_healthy']=int(sync.get('healthy',False));values['infisical_cluster_sync_last_check_timestamp_seconds']=epoch(sync.get('completed_at',sync.get('checked_at','')))
+ for key in ['resources','write_enabled_resources','write_enabled_keys','conflicts','blocked_edits','errors','pending_reloads']:
+  values['infisical_cluster_sync_'+key]=sync.get(key,0)
  certs=[]
  for name in ['server','redis','nginx-client','operator-client']:
   try:
