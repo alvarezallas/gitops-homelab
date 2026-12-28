@@ -611,7 +611,7 @@
                 "env": [
                   {
                     "name": "WEBUI_NAME",
-                    "value": "BearsFamily · Conocimiento"
+                    "value": "BearsFamily \u00b7 Conocimiento"
                   },
                   {
                     "name": "WEBUI_URL",

@@ -7,7 +7,7 @@ PATTERNS={
  'private_key':re.compile(r'-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----'),
  'provider_token':re.compile(r'\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|hf_[A-Za-z0-9]{24,}|sk-(?:proj-|ant-)?[A-Za-z0-9_-]{24,}|xox[baprs]-[A-Za-z0-9-]{20,}|AKIA[A-Z0-9]{16})\b'),
  'jwt':re.compile(r'\beyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{16,}\b'),
- 'credential_assignment':re.compile(r'''(?im)(?:["']?(?:password|passwd|api[_-]?key|api[_-]?secret|access[_-]?token|refresh[_-]?token|client[_-]?secret|authorization|cookie)["']?\s*[:=]\s*["']?)([^\s"'<>`]{8,})'''),
+ 'credential_assignment':re.compile(r'''(?im)(?:["']?(?:password|passwd|contrase[ñn]a|api[_ -]?key|api[_-]?secret|access[_-]?token|refresh[_-]?token|client[_-]?secret|dondns[_ -]?key|authorization|cookie)["']?\s*[:=]\s*["']?)([^\s"'<>`]{8,})'''),
  'basic_url':re.compile(r'(?i)\b(?:postgres(?:ql)?|mysql|https?|ftp|smb)://[^\s/:<>]+:([^\s/@<>]+)@'),
  'bearer':re.compile(r'(?i)\bBearer\s+([A-Za-z0-9_.-]{24,})'),
 }
@@ -34,6 +34,7 @@ def collect(root):
     rel=path.relative_to(root).as_posix()
     if SKIP_NAME.search(name) or not safe_path(root,path):excluded.append({'path':rel,'reason':'excluded_name_or_link'});continue
     text=path.read_text(encoding='utf-8-sig')
+    if re.search(r'(?im)^\s*(?:visibility:\s*(?:private|secret)|publish:\s*false|confidential:\s*true)\s*$',text[:2000]):excluded.append({'path':rel,'reason':'private_marker'});continue
     if len(text.encode())>1_000_000:excluded.append({'path':rel,'reason':'oversized'});continue
     flags=findings(text)
     if flags:excluded.append({'path':rel,'reason':'potential_secret','findings':flags});continue
@@ -47,7 +48,7 @@ def collect(root):
    flags=findings(text)
    if flags:excluded.append({'path':name,'reason':'potential_secret','findings':flags})
    else:documents.append({'path':'knowledge/'+name,'content':text})
- return sorted(documents,key=lambda x:x['path']),excluded
+ return sorted(documents,key=lambda x:(0 if x['path'].rsplit('/',1)[-1].lower()=='readme.md' else 1,x['path'])),excluded
 if __name__=='__main__':
  import json,collections
  docs,excluded=collect('D:/ia-workspace/knowledge')
