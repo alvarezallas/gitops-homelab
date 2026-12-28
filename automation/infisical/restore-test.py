@@ -29,7 +29,7 @@ try:
  run(K+['exec','-i','-n','databases','homelab-postgres-1','-c','postgres','--','sh','-c','umask 077; head -c '+str(len(dump))+' > '+temp],dump)
  checksum=run(K+['exec','-n','databases','homelab-postgres-1','-c','postgres','--','sha256sum',temp]).decode().split()[0]
  assert checksum==hashlib.sha256(dump).hexdigest(),'Restore transfer integrity mismatch'
- run(K+['exec','-n','databases','homelab-postgres-1','-c','postgres','--','pg_restore','-j','4','--no-owner','--role=infisical_app','-d',db,temp],timeout=420)
+ run(K+['exec','-n','databases','homelab-postgres-1','-c','postgres','--','pg_restore','-j','4','--no-owner','--role=infisical_app','-d',db,temp],timeout=1800)
  run(K+['exec','-n','databases','homelab-postgres-1','-c','postgres','--','rm',temp])
  proof['table_count']=int(sql("SELECT count(*) FROM information_schema.tables WHERE table_schema='public';",db).strip())
  assert proof['table_count']>100
