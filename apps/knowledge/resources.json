@@ -238,7 +238,7 @@
             "containers": [
               {
                 "name": "api",
-                "image": "docker.io/bearsfamily/knowledge-api:20261228.4-history",
+                "image": "docker.io/bearsfamily/knowledge-api:20261228.5-history",
                 "imagePullPolicy": "Never",
                 "ports": [
                   {

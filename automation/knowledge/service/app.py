@@ -204,10 +204,13 @@ def wiki_sync(request:Request,scope:str="current"):
     if historical:render='<p><strong>ARCHIVO HISTÓRICO '+d['archived_at']+'</strong> · No describe por sí solo el estado vigente.</p>'+render
     values={'path':('history/' if historical else '')+path.removesuffix('.md').lower(),'title':('[Histórico '+d['archived_at'][:10]+'] ' if historical else '')+title,'editor':'markdown','content':content,'render':render,'publishState':'published','isBrowsable':True,'isSearchable':not historical,'reasonForChange':'Publicación controlada desde Markdown original'}
     if old:
-     current=client.get(base+'/'+old['id'],params={'withContent':'true'});current.raise_for_status();body=current.json();page=body.get('page',body)
-     actual=hashlib.sha256((page.get('content') or '').encode()).hexdigest()
-     if actual!=old['sha']:conflicts.append(path);continue
-     r=client.patch(base+'/'+old['id'],json=values)
+     current=client.get(base+'/'+old['id'],params={'withContent':'true'})
+     if current.status_code==404:r=client.post(base,json=values)
+     else:
+      current.raise_for_status();body=current.json();page=body.get('page',body)
+      actual=hashlib.sha256((page.get('content') or '').encode()).hexdigest()
+      if actual!=old['sha']:conflicts.append(path);continue
+      r=client.patch(base+'/'+old['id'],json=values)
     else:r=client.post(base,json=values)
     r.raise_for_status();value=r.json()
     if not value.get('ok',False):raise ValueError('Wiki rejected publication')
@@ -215,7 +218,9 @@ def wiki_sync(request:Request,scope:str="current"):
    incoming={d['path'] for d in publication['documents']}
    for path,old in mapping.items():
     if path in incoming or old.get('retired'):continue
-    current=client.get(base+'/'+old['id'],params={'withContent':'true'});current.raise_for_status();body=current.json();page=body.get('page',body)
+    current=client.get(base+'/'+old['id'],params={'withContent':'true'})
+    if current.status_code==404:old['retired']=True;continue
+    current.raise_for_status();body=current.json();page=body.get('page',body)
     if hashlib.sha256((page.get('content') or '').encode()).hexdigest()!=old['sha']:conflicts.append(path);continue
     r=client.patch(base+'/'+old['id'],json={'publishState':'draft','isBrowsable':False,'isSearchable':False,'reasonForChange':'Fuente retirada: conservar historial sin publicarla'});r.raise_for_status()
     old['retired']=True;mapfile.write_text(json.dumps(mapping));retired+=1

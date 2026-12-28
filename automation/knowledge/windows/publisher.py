@@ -17,6 +17,7 @@ def main():
  if '--show-mcp' in sys.argv:
   print(json.dumps({'mcpServers':{'bearsfamily-knowledge':{'url':'https://kb-api.bearsfamily.es/mcp','headers':{'Authorization':'Bearer '+cfg['read_token']}}}},indent=2));return
  history_docs,history_excluded=collect_history('D:/ia-workspace/knowledge-history')
+ history_revision=None
  if history_excluded:raise RuntimeError('Historical publication contains excluded sources; inspect privately before continuing')
  if history_docs and '--audit' not in sys.argv:
   history_revision=hashlib.sha256(json.dumps(history_docs,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
@@ -27,6 +28,19 @@ def main():
    with urllib.request.urlopen(req,timeout=120) as response:history_result=json.load(response)
    history_state.write_text(json.dumps({'at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'revision':history_revision,'result':history_result}),encoding='utf-8')
    print('Historical sources indexed separately:',len(history_docs))
+ def sync_history_wiki():
+  if not history_revision:return
+  state=PRIVATE/'history-wiki-state.json'
+  if state.exists() and json.loads(state.read_text()).get('revision')==history_revision and '--force' not in sys.argv:return
+  try:
+   req=urllib.request.Request('https://kb-api.bearsfamily.es/admin/wiki-sync?scope=historical',b'{}',{'Authorization':'Bearer '+cfg['ingest_token'],'Content-Type':'application/json'})
+   with urllib.request.urlopen(req,timeout=900) as response:result=json.load(response)
+   if result.get('conflicts'):raise RuntimeError('Historical wiki publication conflict')
+   state.write_text(json.dumps({'at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'revision':history_revision,'result':result}),encoding='utf-8')
+   print('Historical wiki synchronized separately')
+  except Exception as error:
+   (PRIVATE/'history-wiki-error.json').write_text(json.dumps({'at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'error_type':type(error).__name__}),encoding='utf-8')
+   print('Historical wiki update pending; current publication preserved; retry on next run')
  docs,excluded=collect('D:/ia-workspace/knowledge')
  report={'documents':len(docs),'projects':sorted({d['path'].split('/')[0] for d in docs}),'excluded':excluded,'sessions_included':False,'history_documents_separate':len(history_docs),'history_in_current':False}
  (PRIVATE/'publication-audit.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
@@ -34,12 +48,13 @@ def main():
  revision=hashlib.sha256(json.dumps(docs,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
  state=PRIVATE/'publisher-state.json'
  if state.exists() and json.loads(state.read_text()).get('revision')==revision and '--force' not in sys.argv:
-  print('No document changes');return
+  sync_history_wiki();print('No document changes');return
  payload={'revision':'working-tree:'+revision,'documents':docs}
  request=urllib.request.Request('https://kb-api.bearsfamily.es/admin/publish',json.dumps(payload,ensure_ascii=False).encode(),{'Authorization':'Bearer '+cfg['ingest_token'],'Content-Type':'application/json'})
  with urllib.request.urlopen(request,timeout=60) as response:result=json.load(response)
  state.write_text(json.dumps({'at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'revision':revision,'result':result}))
  print('Staged',len(docs),'documents',revision[:12])
+ sync_history_wiki()
 if __name__=='__main__':
  try:main()
  except Exception as error:
