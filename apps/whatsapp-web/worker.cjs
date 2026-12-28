@@ -56,6 +56,13 @@ async function dismissWelcome(){
 }
 
 async function receipt(job,state){const r=await queue('receipt',{id:job.id,lease:job.lease,state});if(r.receipt?.id!==job.id)throw new Error('receipt_not_confirmed');fs.unlinkSync(CP);}
+let sendStarted=false;
+async function recoverPage(){
+ await page.keyboard.press('Escape').catch(()=>{});
+ await page.reload({waitUntil:'domcontentloaded',timeout:90000}).catch(()=>{});
+ for(let i=0;i<30;i++){if(await linked().catch(()=>false))break;await page.waitForTimeout(2000);}
+ await dismissWelcome().catch(()=>{});
+}
 async function tick(){
  if(busy||stopping||!ready||fs.existsSync(path.join(PRIVATE,'delivery.paused')))return;busy=true;
  try{
@@ -70,6 +77,8 @@ async function tick(){
   checkpoint({id:job.id,lease:job.lease});
   try{
    if(await confirmed(job.id)){await receipt(job,'sent');return;}
+   sendStarted=false;
+   const attemptSend=async()=>{
    if (/^mail-story-[a-f0-9]{16}-poll$/.test(job.id)) {
     await sendChapterPoll(job);
    } else if (/^mail-story-[a-f0-9]{16}-image$/.test(job.id)) {
@@ -80,12 +89,22 @@ async function tick(){
    const [title, ...bodyLines]=job.body.split('\n');
    await input.fill([title,'['+marker(job.id)+']',...bodyLines].join('\n'));
    if(!ownEvidence.test(await page.locator('#main header').innerText()))throw new Error('self_header_changed');
-   await input.press('Enter');
+   sendStarted=true;await input.press('Enter');
+   }
+   };
+   // Un fallo anterior al clic de envio es seguro de repetir una sola vez tras recargar la pagina.
+   try{await attemptSend();}
+   catch(first){
+    if(sendStarted)throw first;
+    console.error('delivery_retry',job.id,first.name,String(first.message).split('\n')[0].slice(0,200));
+    await recoverPage();
+    if(await confirmed(job.id)){await receipt(job,'sent');lastError=null;return;}
+    await attemptSend();
    }
    for(let i=0;i<30;i++){if(await confirmed(job.id)){await receipt(job,'sent');lastError=null;return;}await page.waitForTimeout(1000);}
    if(/^mail-story-[a-f0-9]{16}-poll$/.test(job.id)&&await reconcilePollReceiptAfterReload(job.id)){await receipt(job,'sent');lastError=null;return;}
    throw new Error('send_result_not_confirmed');
-  }catch(e){console.error('delivery_failed',job.id,e.name,String(e.message).split('\n').slice(0,3).join(' ').slice(0,350));lastError=/^[a-z_]+$/.test(e.message)?e.message:'browser_operation_failed';if(fs.existsSync(CP))await receipt(job,'uncertain');}
+  }catch(e){console.error('delivery_failed',job.id,e.name,String(e.message).split('\n').slice(0,3).join(' ').slice(0,350));lastError=/^[a-z_]+$/.test(e.message)?e.message:'browser_operation_failed';if(fs.existsSync(CP))await receipt(job,await confirmed(job.id).catch(()=>false)?'sent':'uncertain');}
  }catch(e){lastError=/^[a-z0-9_]+$/.test(e.message)?e.message:'worker_failed';}
  finally{busy=false;}
 }
@@ -238,7 +257,7 @@ async function sendChapterPoll(job){
   if(!ownEvidence.test(await page.locator('#main header').innerText()))throw new Error('self_header_changed');
   const send=page.locator('svg title').filter({hasText:/^(?:wds-)?(?:ic-)?send(?:-filled)?$/i}).locator('xpath=ancestor::*[self::button or @role="button" or @tabindex="0"][1]').filter({visible:true});
   if(await send.count()!==1||!await send.isEnabled()||await send.getAttribute('aria-disabled')==='true')throw new Error('poll_send_not_unique');
-  savePoll({...spec,phase:'armed',armed_at:new Date().toISOString()});armed=true;
+  savePoll({...spec,phase:'armed',armed_at:new Date().toISOString()});armed=true;sendStarted=true;
   await send.click({timeout:10000});
  }finally{if(opened&&!armed)await page.keyboard.press('Escape').catch(()=>{});}
 }
@@ -324,6 +343,7 @@ async function sendChapterImage(job) {
  const send = page.getByRole('button', { name: /^(?:Enviar(?: 1 seleccionado)?|Send(?: 1 selected)?)$/i })
   .locator('xpath=self::*[not(ancestor::footer)]').filter({ visible: true });
  if (await send.count() !== 1) throw new Error('image_send_not_unique');
+ sendStarted = true;
  await send.click({ timeout: 10000 });
 }
 
