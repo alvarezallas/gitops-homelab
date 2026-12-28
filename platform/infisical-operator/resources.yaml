@@ -3504,6 +3504,7 @@ spec:
         app.kubernetes.io/instance: infisical-operator
       annotations:
         kubectl.kubernetes.io/default-container: manager
+        checksum/proxy: 84cd8153128223bfd8657f22c0f4b9c93867643f9f88520ebec1cf7fde4f4195
     spec:
       containers:
       - args:
@@ -3612,7 +3613,8 @@ metadata:
   namespace: infisical-operator
 data:
   nginx.conf: "pid /tmp/nginx.pid;\nevents {}\nhttp { access_log off; error_log /dev/stderr\
-    \ warn; client_body_temp_path /tmp/client; proxy_temp_path /tmp/proxy;\n server\
+    \ warn; client_body_temp_path /tmp/client; proxy_temp_path /tmp/proxy; fastcgi_temp_path\
+    \ /tmp/fastcgi; uwsgi_temp_path /tmp/uwsgi; scgi_temp_path /tmp/scgi;\n server\
     \ { listen 127.0.0.1:8085;\n location / { proxy_pass https://infisical.infisical.svc:8443;\
     \ proxy_ssl_certificate /tls/tls.crt; proxy_ssl_certificate_key /tls/tls.key;\
     \ proxy_ssl_trusted_certificate /tls/ca.crt; proxy_ssl_verify on; proxy_ssl_server_name\
