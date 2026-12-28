@@ -2,7 +2,6 @@
 """Private, fixed-field operational metrics. Never serves files or secret values."""
 import http.server,ssl,urllib.request,pathlib,json,datetime,subprocess,ipaddress,time
 private=pathlib.Path('/var/lib/homelab-apps/infisical/private')
-ctx=ssl.create_default_context(cafile=str(private/'tls/ca.crt'));ctx.load_cert_chain(str(private/'tls/nginx-client.crt'),str(private/'tls/nginx-client.key'))
 def load(name):
  try:return json.loads((private/name).read_text())
  except Exception:return {}
@@ -12,6 +11,7 @@ def epoch(value):
 def collect():
  values={};start=time.monotonic()
  try:
+  ctx=ssl.create_default_context(cafile=str(private/'tls/ca.crt'));ctx.load_cert_chain(str(private/'tls/nginx-client.crt'),str(private/'tls/nginx-client.key'))
   with urllib.request.urlopen('https://127.0.0.1:31013/api/status',context=ctx,timeout=3) as r:values['infisical_instance_up']=int(r.status==200)
  except Exception:values['infisical_instance_up']=0
  values['infisical_health_probe_seconds']=time.monotonic()-start
