@@ -48,6 +48,8 @@ def decide(base,cluster,vault,writable):
  if cluster==base:return 'apply'
  if vault==base:return 'mirror'
  return 'conflict'
+def protected_edit(base,current,vault_value):
+ return vault_value!=display(current)[0] and vault_value!=display(base)[0]
 def validate(value,previous,key):
  if not value or len(value)>1024*1024:raise ValueError('Invalid secret length')
  b=base64.b64decode(value,validate=True);old=base64.b64decode(previous,validate=True)
@@ -165,8 +167,12 @@ def main():
    for key,mapping_item in mapping.items():
     target=mapping_item['target'];v=existing.get(target)
     if not v:actions[key]='mirror';continue
-    val=encode(v['secretValue'],mapping_item['encoding']);base=record['base'].get(key,data[key]);action=decide(base,data[key],val,key in allowed);actions[key]=action
-    if key not in allowed and val!=data[key]:report['blocked_edits']+=1;issues.append('Protected field edit restored: '+target)
+    base=record['base'].get(key,data[key])
+    if key not in allowed:
+     actions[key]='mirror' if v['secretValue']!=mapping_item['current'] else 'same'
+     if protected_edit(base,data[key],v['secretValue']):report['blocked_edits']+=1;issues.append('Protected field edit restored: '+target)
+     continue
+    val=encode(v['secretValue'],mapping_item['encoding']);action=decide(base,data[key],val,True);actions[key]=action
     if action=='conflict':report['conflicts']+=1;issues.append('Concurrent changes: '+target)
     if action=='apply':
      validate(val,data[key],key);fresh=vault.get(path,target)

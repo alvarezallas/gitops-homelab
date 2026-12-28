@@ -8,4 +8,7 @@ for value,old in [(b'',b'old'),(b'\x00',b'old'),(b'{"other":"new"}',b'{"key":"ol
  except (ValueError,AssertionError):pass
  else:raise AssertionError('Invalid input accepted')
 assert m['decide']('old','new','another',True)=='conflict'
-print('Sync decision table and unsafe-input guards passed:11 checks; no credentials used')
+assert not m['protected_edit'](encode(b'old'),encode(b'new'),'old')
+assert m['protected_edit'](encode(b'old'),encode(b'old'),'user-edit')
+assert not m['protected_edit'](encode(b'old'),encode(b'\x00\xff'),'old')
+print('Sync decision table, readonly rotation/binary transition and unsafe-input guards passed; no credentials used')
