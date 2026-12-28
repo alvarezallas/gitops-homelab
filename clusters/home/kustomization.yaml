@@ -22,3 +22,5 @@ resources:
 - whatsapp-web.yaml
 - openclaw.yaml
 - knowledge.json
+- infisical.yaml
+- infisical-operator.yaml

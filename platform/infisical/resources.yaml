@@ -1,0 +1,310 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: infisical
+  labels:
+    component: infisical
+    app: infisical-standalone
+    release: infisical
+    chart: infisical-standalone-1.12.19
+    heritage: Helm
+  namespace: infisical
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  type: NodePort
+  selector:
+    component: infisical
+    app: infisical-standalone
+    release: infisical
+  ports:
+  - name: https
+    port: 8443
+    targetPort: 8443
+    nodePort: 31013
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: infisical
+  labels:
+    component: infisical
+    app: infisical-standalone
+    release: infisical
+    chart: infisical-standalone-1.12.19
+    heritage: Helm
+  namespace: infisical
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      component: infisical
+      app: infisical-standalone
+      release: infisical
+  template:
+    metadata:
+      labels:
+        component: infisical
+        app: infisical-standalone
+        release: infisical
+    spec:
+      serviceAccountName: infisical
+      securityContext:
+        fsGroup: 1001
+      nodeSelector:
+        kubernetes.io/hostname: rycen5
+      containers:
+      - name: infisical
+        image: infisical/infisical@sha256:2cf70ad7b72d15074fac3ba3ca14a12d4b9ccacd7cc09d0287d2371e3b52bf6a
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: false
+          runAsNonRoot: true
+          runAsUser: 1001
+          seccompProfile:
+            type: RuntimeDefault
+        readinessProbe:
+          exec: &id001
+            command:
+            - node
+            - -e
+            - require('http').get('http://127.0.0.1:8080/api/status',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))
+          initialDelaySeconds: 15
+          periodSeconds: 10
+          timeoutSeconds: 5
+        ports:
+        - containerPort: 8080
+        env: null
+        envFrom:
+        - secretRef:
+            name: infisical-secrets
+        resources:
+          limits:
+            cpu: '2'
+            memory: 1536Mi
+          requests:
+            cpu: 350m
+            memory: 512Mi
+        volumeMounts:
+        - mountPath: /certs
+          name: roots
+          readOnly: true
+        startupProbe:
+          exec: *id001
+          periodSeconds: 10
+          failureThreshold: 60
+          timeoutSeconds: 5
+      - name: tls-proxy
+        image: nginx@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+        command:
+        - nginx
+        - -g
+        - daemon off;
+        - -c
+        - /config/nginx.conf
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          runAsNonRoot: true
+          runAsUser: 101
+          readOnlyRootFilesystem: true
+        ports:
+        - containerPort: 8443
+          name: https
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
+        volumeMounts:
+        - name: tls
+          mountPath: /tls
+          readOnly: true
+        - name: proxy-config
+          mountPath: /config
+          readOnly: true
+        - name: proxy-tmp
+          mountPath: /tmp
+      volumes:
+      - name: roots
+        secret:
+          secretName: infisical-roots
+      - name: tls
+        secret:
+          secretName: infisical-server-tls
+          defaultMode: 288
+      - name: proxy-config
+        configMap:
+          name: infisical-proxy
+      - name: proxy-tmp
+        emptyDir: {}
+      automountServiceAccountToken: false
+  strategy:
+    type: Recreate
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: infisical
+  namespace: infisical
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: infisical-proxy
+  namespace: infisical
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+data:
+  nginx.conf: "pid /tmp/nginx.pid;\nevents {}\nhttp { access_log off; error_log /dev/stderr\
+    \ warn; client_body_temp_path /tmp/client; proxy_temp_path /tmp/proxy;\n server\
+    \ { listen 8443 ssl; server_name infisical.infisical.svc;\n ssl_certificate /tls/tls.crt;\
+    \ ssl_certificate_key /tls/tls.key; ssl_client_certificate /tls/ca.crt; ssl_verify_client\
+    \ on; ssl_protocols TLSv1.2 TLSv1.3;\n client_max_body_size 4m;\n location / {\
+    \ proxy_pass http://127.0.0.1:8080; proxy_http_version 1.1; proxy_set_header Host\
+    \ $http_host; proxy_set_header X-Forwarded-Proto https; proxy_set_header X-Forwarded-For\
+    \ $http_x_forwarded_for; proxy_set_header X-Real-IP $remote_addr; proxy_read_timeout\
+    \ 120s; }\n }}\n"
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: infisical-redis-rycen5
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  capacity:
+    storage: 2Gi
+  accessModes:
+  - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ''
+  local:
+    path: /var/lib/homelab-apps/infisical/redis
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+      - matchExpressions:
+        - key: kubernetes.io/hostname
+          operator: In
+          values:
+          - rycen5
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: infisical-redis
+  namespace: infisical
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: ''
+  volumeName: infisical-redis-rycen5
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: infisical-redis
+  namespace: infisical
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: infisical-redis
+  template:
+    metadata:
+      labels:
+        app: infisical-redis
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: rycen5
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: redis
+        image: redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+        command:
+        - redis-server
+        - /config/redis.conf
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        ports:
+        - containerPort: 6379
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        readinessProbe:
+          tcpSocket:
+            port: 6379
+          periodSeconds: 10
+        volumeMounts:
+        - name: config
+          mountPath: /config
+          readOnly: true
+        - name: tls
+          mountPath: /tls
+          readOnly: true
+        - name: data
+          mountPath: /data
+      volumes:
+      - name: config
+        secret:
+          secretName: infisical-redis-config
+          defaultMode: 288
+      - name: tls
+        secret:
+          secretName: infisical-redis-tls
+          defaultMode: 288
+      - name: data
+        persistentVolumeClaim:
+          claimName: infisical-redis
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: infisical-redis
+  namespace: infisical
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  selector:
+    app: infisical-redis
+  ports:
+  - name: tls
+    port: 6379
+    targetPort: 6379
