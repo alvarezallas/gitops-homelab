@@ -13,3 +13,4 @@ configMapGenerator:
       - knowledge-plugin/index.mjs
       - knowledge-plugin/openclaw.plugin.json
       - knowledge-plugin/package.json
+      - knowledge-plugin/bootstrap.cjs
