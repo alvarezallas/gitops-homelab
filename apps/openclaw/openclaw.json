@@ -55,7 +55,7 @@
     "defaults": {
       "workspace": "/home/node/.openclaw/workspace",
       "model": {
-        "primary": "ollama/qwen3.5:4b",
+        "primary": "ollama/qwen3.5:35b",
         "fallbacks": []
       },
       "heartbeat": {
@@ -149,6 +149,16 @@
           {
             "id": "qwen3.5:4b",
             "name": "Qwen 3.5 4B",
+            "input": [
+              "text",
+              "image"
+            ],
+            "contextWindow": 32768,
+            "maxTokens": 4096
+          },
+          {
+            "id": "qwen3.5:35b",
+            "name": "Qwen 3.5 35B",
             "input": [
               "text",
               "image"
