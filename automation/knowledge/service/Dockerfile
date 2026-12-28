@@ -6,6 +6,7 @@ COPY requirements.txt .
 COPY requirements.lock .
 RUN pip install -r requirements.lock
 COPY app.py .
+COPY history_store.py .
 COPY chat_queue.py .
 COPY document_paths.py .
 COPY corpus_policy.py .

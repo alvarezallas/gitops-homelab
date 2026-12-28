@@ -2,7 +2,7 @@
 import sys,json,pathlib,ctypes,ctypes.wintypes,urllib.request,urllib.error,concurrent.futures,threading
 PRIVATE=pathlib.Path('C:/Users/aalva/Documents/Codex/ia-workspace-runtime/knowledge-stack/private')
 URL='https://kb-api.bearsfamily.es/mcp'
-ALLOWED={'knowledge_projects','knowledge_search','knowledge_read'}
+ALLOWED={'knowledge_projects','knowledge_search','knowledge_read','knowledge_history_search','knowledge_history_read'}
 class BLOB(ctypes.Structure):_fields_=[('size',ctypes.wintypes.DWORD),('data',ctypes.POINTER(ctypes.c_ubyte))]
 def read_token():
  raw=(PRIVATE/'mcp-read.dpapi').read_bytes();buffer=ctypes.create_string_buffer(raw);src=BLOB(len(raw),ctypes.cast(buffer,ctypes.POINTER(ctypes.c_ubyte)));dst=BLOB()
@@ -16,8 +16,8 @@ def forward(message,token):
  if ident is None:return None
  def error(code,text):return {'jsonrpc':'2.0','id':ident,'error':{'code':code,'message':text}}
  if method not in {'initialize','ping','tools/list','tools/call'}:return error(-32601,'Read-only MCP method not available')
- if method=='tools/call' and params.get('name') not in ALLOWED:return error(-32602,'Only knowledge_projects/search/read are allowed')
- if method=='tools/call' and params.get('name')=='knowledge_search':
+ if method=='tools/call' and params.get('name') not in ALLOWED:return error(-32602,'Only current/history knowledge readonly tools are allowed')
+ if method=='tools/call' and params.get('name') in {'knowledge_search','knowledge_history_search'}:
   query=params.get('arguments',{}).get('query')
   if not isinstance(query,str) or not 2<=len(query)<=500:return error(-32602,'Query must contain 2–500 characters')
  request=urllib.request.Request(URL,json.dumps(message).encode('utf-8'),{'Authorization':'Bearer '+token,'Content-Type':'application/json','Accept':'application/json, text/event-stream'})

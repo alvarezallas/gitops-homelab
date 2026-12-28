@@ -1,6 +1,6 @@
 """Windows publisher: reads selected Markdown and stages a private snapshot. Never edits the source."""
 import pathlib,json,hashlib,urllib.request,ctypes,ctypes.wintypes,re,sys,datetime
-from corpus_policy import collect
+from corpus_policy import collect,collect_history
 PRIVATE=pathlib.Path('C:/Users/aalva/Documents/Codex/ia-workspace-runtime/knowledge-stack/private')
 class BLOB(ctypes.Structure):_fields_=[('size',ctypes.wintypes.DWORD),('data',ctypes.POINTER(ctypes.c_ubyte))]
 def dpapi(data,protect=False):
@@ -16,8 +16,19 @@ def main():
   print('Wiki: https://wiki.bearsfamily.es\nChat: https://conocimiento.bearsfamily.es\nUsuario:',cfg['admin_email'],'\nContraseña inicial:',cfg['admin_password']);return
  if '--show-mcp' in sys.argv:
   print(json.dumps({'mcpServers':{'bearsfamily-knowledge':{'url':'https://kb-api.bearsfamily.es/mcp','headers':{'Authorization':'Bearer '+cfg['read_token']}}}},indent=2));return
+ history_docs,history_excluded=collect_history('D:/ia-workspace/knowledge-history')
+ if history_excluded:raise RuntimeError('Historical publication contains excluded sources; inspect privately before continuing')
+ if history_docs and '--audit' not in sys.argv:
+  history_revision=hashlib.sha256(json.dumps(history_docs,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
+  history_state=PRIVATE/'history-publisher-state.json'
+  if not history_state.exists() or json.loads(history_state.read_text()).get('revision')!=history_revision or '--force' in sys.argv:
+   history_payload={'scope':'historical','revision':'archive:'+history_revision,'documents':history_docs}
+   req=urllib.request.Request('https://kb-api.bearsfamily.es/admin/history/publish',json.dumps(history_payload,ensure_ascii=False).encode(),{'Authorization':'Bearer '+cfg['ingest_token'],'Content-Type':'application/json'})
+   with urllib.request.urlopen(req,timeout=120) as response:history_result=json.load(response)
+   history_state.write_text(json.dumps({'at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'revision':history_revision,'result':history_result}),encoding='utf-8')
+   print('Historical sources indexed separately:',len(history_docs))
  docs,excluded=collect('D:/ia-workspace/knowledge')
- report={'documents':len(docs),'projects':sorted({d['path'].split('/')[0] for d in docs}),'excluded':excluded,'sessions_included':False}
+ report={'documents':len(docs),'projects':sorted({d['path'].split('/')[0] for d in docs}),'excluded':excluded,'sessions_included':False,'history_documents_separate':len(history_docs),'history_in_current':False}
  (PRIVATE/'publication-audit.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
  if '--audit' in sys.argv:print(json.dumps(report,ensure_ascii=False));return
  revision=hashlib.sha256(json.dumps(docs,ensure_ascii=False,sort_keys=True).encode()).hexdigest()

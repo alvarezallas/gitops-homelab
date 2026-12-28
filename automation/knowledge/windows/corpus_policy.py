@@ -1,7 +1,7 @@
 """Conservative publication policy. Never edits the authoritative source."""
 import os,re,hashlib
 from pathlib import Path
-SKIP_DIRS={'.git','.codex','.claude','.github','.obsidian','sesiones','private','privado','privados','secrets','secretos','credentials','credenciales','transcripts','transcripciones','logs','runtime','node_modules','__pycache__'}
+SKIP_DIRS={'.git','.codex','.claude','.github','.obsidian','sesiones','private','privado','privados','secrets','secretos','credentials','credenciales','transcripts','transcripciones','logs','runtime','node_modules','__pycache__','history','historico','histórico','archive','archives','knowledge-history'}
 SKIP_NAME=re.compile(r'(?i)(?:^|[._-])(?:secret|secrets|credentials|passwords|transcript|transcripcion|transcripción)(?:[._-]|$)')
 PATTERNS={
  'private_key':re.compile(r'-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----'),
@@ -34,7 +34,7 @@ def collect(root):
     rel=path.relative_to(root).as_posix()
     if SKIP_NAME.search(name) or not safe_path(root,path):excluded.append({'path':rel,'reason':'excluded_name_or_link'});continue
     text=path.read_text(encoding='utf-8-sig')
-    if re.search(r'(?im)^\s*(?:visibility:\s*(?:private|secret)|publish:\s*false|confidential:\s*true)\s*$',text[:2000]):excluded.append({'path':rel,'reason':'private_marker'});continue
+    if re.search(r'(?im)^\s*(?:visibility:\s*(?:private|secret)|publish:\s*false|confidential:\s*true|knowledge_scope:\s*(?:history|historical))\s*$',text[:2000]):excluded.append({'path':rel,'reason':'private_marker'});continue
     if len(text.encode())>1_000_000:excluded.append({'path':rel,'reason':'oversized'});continue
     flags=findings(text)
     if flags:excluded.append({'path':rel,'reason':'potential_secret','findings':flags});continue
@@ -55,3 +55,31 @@ if __name__=='__main__':
  report={'documents':len(docs),'bytes':sum(len(d['content'].encode()) for d in docs),'projects':dict(collections.Counter(d['path'].split('/')[0] for d in docs)),'excluded':excluded,'sessions_included':False}
  Path(__file__).with_name('corpus-audit.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
  print(json.dumps(report,ensure_ascii=False,indent=2))
+
+
+
+def collect_history(root):
+ import json,datetime
+ root=Path(root);documents=[];excluded=[];seen=set()
+ if not root.exists():return documents,excluded
+ pattern=re.compile(r'^[a-z0-9][a-z0-9_-]*/\d{8}T\d{6}Z/(?:[A-Za-z0-9][A-Za-z0-9._-]*/)*[A-Za-z0-9][A-Za-z0-9._-]*\.md$')
+ for directory,dirs,files in os.walk(root,followlinks=False):
+  folder=Path(directory);dirs[:]=sorted(d for d in dirs if not d.startswith('.') and d.lower() not in SKIP_DIRS and safe_path(root,folder/d))
+  if 'manifest.json' not in files:continue
+  manifest_path=folder/'manifest.json'
+  if not safe_path(root,manifest_path):continue
+  manifest=json.loads(manifest_path.read_text(encoding='utf-8-sig'))
+  stamp=manifest['snapshot_utc'];archived=datetime.datetime.strptime(stamp,'%Y%m%dT%H%M%SZ').replace(tzinfo=datetime.timezone.utc).isoformat()
+  for item in manifest['documents']:
+   rel=item['archive_path'];original=item['original_path']
+   if not pattern.fullmatch(rel) or rel in seen or len(rel.split('/'))>8:raise ValueError('Invalid historical manifest path')
+   if any(x.lower() in SKIP_DIRS for x in rel.split('/')) or not re.fullmatch(r'[a-z0-9][a-z0-9_-]*/[A-Za-z0-9][A-Za-z0-9._/-]*\.md',original) or any(x in original.split('/') for x in ['..','.','private','sesiones']):raise ValueError('Private historical source excluded')
+   path=root/rel
+   if not safe_path(root,path) or path.parent!=folder:raise ValueError('Historical path is outside its manifest folder')
+   raw=path.read_bytes()
+   if hashlib.sha256(raw).hexdigest()!=item['sha256']:raise ValueError('Historical snapshot was modified')
+   text=raw.decode('utf-8');flags=findings(text)
+   if SKIP_NAME.search(path.name) or flags or len(raw)>1_000_000 or re.search(r'(?im)^\s*(?:visibility:\s*(?:private|secret)|publish:\s*false|confidential:\s*true)\s*$',text[:2000]):
+    excluded.append({'path':rel,'reason':'unsafe_or_private_history','findings':flags});continue
+   seen.add(rel);documents.append({'path':rel,'original_path':original,'content':text,'source_sha256':item['sha256'],'archived_at':archived})
+ return sorted(documents,key=lambda x:x['path']),excluded

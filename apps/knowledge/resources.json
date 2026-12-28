@@ -238,7 +238,7 @@
             "containers": [
               {
                 "name": "api",
-                "image": "docker.io/bearsfamily/knowledge-api:20261228.3",
+                "image": "docker.io/bearsfamily/knowledge-api:20261228.4-history",
                 "imagePullPolicy": "Never",
                 "ports": [
                   {
@@ -611,7 +611,7 @@
                 "env": [
                   {
                     "name": "WEBUI_NAME",
-                    "value": "BearsFamily \u00b7 Conocimiento"
+                    "value": "BearsFamily · Conocimiento"
                   },
                   {
                     "name": "WEBUI_URL",
