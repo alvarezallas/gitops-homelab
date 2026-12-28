@@ -1,5 +1,8 @@
-import pathlib,subprocess,json,tarfile,io,base64,time,datetime,os,urllib.parse
+import pathlib,subprocess,json,tarfile,io,base64,time,datetime,os,urllib.parse,hashlib,re
 private=pathlib.Path('/var/lib/homelab-apps/infisical/private');K=['kubectl','--kubeconfig=/etc/kubernetes/admin.conf'];proof={};stamp=str(int(time.time()));db='infisical_restore_'+stamp;ns='infisical-restore'
+if (private/'restore-proof.json').exists():
+ old=json.loads((private/'restore-proof.json').read_text())
+ if old.get('status')=='failed' and re.fullmatch(r'infisical_restore_\d+',old.get('database','')):db=old['database']
 def stage(name):
  proof['stage']=name;proof['updated_at']=datetime.datetime.now(datetime.timezone.utc).isoformat();(private/'restore-proof.json').write_text(json.dumps(proof));(private/'restore-proof.json').chmod(0o600);print(name,flush=True)
 def run(a,data=None,timeout=240):
@@ -17,10 +20,15 @@ try:
   dump=tar.extractfile('database/infisical.dump').read();rdb=tar.extractfile('redis/dump.rdb').read();s=json.load(tar.extractfile('private/pilot.json'))
  proof.update({'backup_file':archive.name,'database':db,'namespace':ns})
  stage('restore-isolated-database')
- assert not sql("SELECT 1 FROM pg_database WHERE datname='%s';"%db).strip()
- sql('CREATE DATABASE '+db+' OWNER infisical_app;');sql('REVOKE CONNECT ON DATABASE '+db+' FROM PUBLIC;',db)
- temp='/tmp/'+db+'.dump'
- run(K+['exec','-i','-n','databases','homelab-postgres-1','-c','postgres','--','sh','-c','umask 077; cat > '+temp],dump)
+ if sql("SELECT 1 FROM pg_database WHERE datname='%s';"%db).strip():
+  assert sql("SELECT count(*) FROM information_schema.tables WHERE table_schema='public';",db).strip()=='0','Prior restore database is not empty'
+ else:sql('CREATE DATABASE '+db+' OWNER infisical_app;')
+ sql('REVOKE CONNECT ON DATABASE '+db+' FROM PUBLIC;',db)
+ run(K+['exec','-n','databases','homelab-postgres-1','-c','postgres','--','sh','-c','test -w /controller'])
+ temp='/controller/'+db+'.dump'
+ run(K+['exec','-i','-n','databases','homelab-postgres-1','-c','postgres','--','sh','-c','umask 077; head -c '+str(len(dump))+' > '+temp],dump)
+ checksum=run(K+['exec','-n','databases','homelab-postgres-1','-c','postgres','--','sha256sum',temp]).decode().split()[0]
+ assert checksum==hashlib.sha256(dump).hexdigest(),'Restore transfer integrity mismatch'
  run(K+['exec','-n','databases','homelab-postgres-1','-c','postgres','--','pg_restore','-j','4','--no-owner','--role=infisical_app','-d',db,temp],timeout=420)
  run(K+['exec','-n','databases','homelab-postgres-1','-c','postgres','--','rm',temp])
  proof['table_count']=int(sql("SELECT count(*) FROM information_schema.tables WHERE table_schema='public';",db).strip())
