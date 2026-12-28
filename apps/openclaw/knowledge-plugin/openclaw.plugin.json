@@ -1,0 +1,10 @@
+{
+  "id": "bearsfamily-knowledge",
+  "name": "Bearsfamily Knowledge",
+  "version": "1.0.0",
+  "description": "Read-only MCP bridge to the private homelab knowledge service",
+  "activation": {"onStartup": true},
+  "contracts": {"tools": ["knowledge_search", "knowledge_read"]},
+  "toolMetadata": {"knowledge_search": {"optional": true}, "knowledge_read": {"optional": true}},
+  "configSchema": {"type": "object", "additionalProperties": false, "properties": {}}
+}

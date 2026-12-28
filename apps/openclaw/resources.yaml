@@ -118,6 +118,11 @@ spec:
                 secretKeyRef:
                   name: openclaw-secrets
                   key: gateway-token
+            - name: KNOWLEDGE_READ_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: openclaw-knowledge-read
+                  key: READ_TOKEN
             - name: OPENCLAW_OLLAMA_TOKEN
               valueFrom:
                 secretKeyRef:
@@ -152,6 +157,7 @@ spec:
           volumeMounts:
             - { name: state, mountPath: /home/node/.openclaw }
             - { name: tmp, mountPath: /tmp, subPath: private }
+            - { name: knowledge-plugin, mountPath: /opt/bearsfamily-knowledge, readOnly: true }
       volumes:
         - name: state
           persistentVolumeClaim:
@@ -161,3 +167,8 @@ spec:
             name: openclaw-config
         - name: tmp
           emptyDir: { sizeLimit: 256Mi }
+
+        - name: knowledge-plugin
+          configMap:
+            name: openclaw-knowledge-plugin
+            defaultMode: 0444

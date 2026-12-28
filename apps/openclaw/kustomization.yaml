@@ -8,3 +8,8 @@ configMapGenerator:
   - name: openclaw-config
     files:
       - openclaw.json
+  - name: openclaw-knowledge-plugin
+    files:
+      - knowledge-plugin/index.mjs
+      - knowledge-plugin/openclaw.plugin.json
+      - knowledge-plugin/package.json

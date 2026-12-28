@@ -100,6 +100,8 @@
             "browser",
             "computer",
             "group:web",
+            "knowledge_read",
+            "knowledge_search",
             "nodes",
             "sessions_spawn",
             "sessions_yield",
@@ -113,10 +115,12 @@
         "tools": {
           "profile": "minimal",
           "alsoAllow": [
-            "computer",
             "browser",
-            "view_image",
-            "session_status"
+            "computer",
+            "knowledge_read",
+            "knowledge_search",
+            "session_status",
+            "view_image"
           ],
           "deny": [
             "gateway",
@@ -172,6 +176,8 @@
       "browser",
       "computer",
       "image_generate",
+      "knowledge_read",
+      "knowledge_search",
       "sessions_spawn",
       "sessions_yield",
       "subagents",
@@ -215,7 +221,15 @@
             "safeSearch": "moderate"
           }
         }
+      },
+      "bearsfamily-knowledge": {
+        "enabled": true
       }
+    },
+    "load": {
+      "paths": [
+        "/opt/bearsfamily-knowledge"
+      ]
     }
   }
 }
