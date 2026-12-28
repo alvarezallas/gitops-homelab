@@ -17,7 +17,7 @@ try:
  backup=json.loads((private/'backup-last.json').read_text());archive=pathlib.Path('/mnt/infisical-backups')/backup['file']
  raw=run(['gpg','--batch','--pinentry-mode','loopback','--passphrase-file',str(private/'backup-passphrase'),'--decrypt',str(archive)])
  with tarfile.open(fileobj=io.BytesIO(raw)) as tar:
-  dump=tar.extractfile('database/infisical.dump').read();rdb=tar.extractfile('redis/dump.rdb').read();s=json.load(tar.extractfile('private/pilot.json'))
+  dump=tar.extractfile('database/infisical.dump').read();rdb=tar.extractfile('redis/dump.rdb').read();s=json.load(tar.extractfile('private/pilot.json'));recovered_cfg=json.load(tar.extractfile('private/bootstrap.json'))
  proof.update({'backup_file':archive.name,'database':db,'namespace':ns})
  stage('restore-isolated-database')
  if sql("SELECT 1 FROM pg_database WHERE datname='%s';"%db).strip():
@@ -37,6 +37,8 @@ try:
  apply({'apiVersion':'v1','kind':'Namespace','metadata':{'name':ns}})
  source=get('get','secret','infisical-secrets','-n','infisical')
  values={k:base64.b64decode(v).decode() for k,v in source['data'].items()};uri=urllib.parse.urlsplit(values['DB_CONNECTION_URI']);values['DB_CONNECTION_URI']=urllib.parse.urlunsplit(uri._replace(path='/'+db));cfg=json.loads((private/'bootstrap.json').read_text());values['REDIS_URL']='redis://:'+cfg['redis_password']+'@127.0.0.1:6380';values['INFISICAL_RUN_MODES']='api';values['AGENT_VAULT_MANAGED_MCP_GATEWAY_ENABLED']='false'
+ # Prove decryption with the encryption material recovered from the archive.
+ values['ENCRYPTION_KEY']=recovered_cfg['encryption_key'];values['AUTH_SECRET']=recovered_cfg['auth_secret']
  apply({'apiVersion':'v1','kind':'Secret','metadata':{'name':'restore-env','namespace':ns},'stringData':values})
  for src,name in [('infisical-roots','roots'),('infisical-redis-config','redis-config'),('infisical-redis-tls','redis-tls')]:
   d=get('get','secret',src,'-n','infisical');apply({'apiVersion':'v1','kind':'Secret','metadata':{'name':name,'namespace':ns},'type':'Opaque','data':d['data']})
