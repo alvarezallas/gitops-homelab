@@ -113,7 +113,7 @@
           "conditions": [
             {
               "id": "b8514007-3f08-4e72-a84c-d50d6b4cf5f5",
-              "leftValue": "={{ $json.conflicts.length }}",
+              "leftValue": "={{ $json.pending.length + $('Publicar wiki').first().json.conflicts.length + Object.keys($('Publicar wiki').first().json.failed).length }}",
               "rightValue": 0,
               "operator": {
                 "type": "number",
@@ -136,7 +136,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "parameters": {
-        "errorMessage": "Conflicto en la wiki: revisar edici\u00f3n antes de publicar; no se ha sobrescrito."
+        "errorMessage": "Partial synchronization: inspect pending projects and Wiki conflicts. Healthy projects processed."
       },
       "position": [
         750,
@@ -171,7 +171,7 @@
       "main": [
         [
           {
-            "node": "Sin conflictos",
+            "node": "Actualizar \u00edndice",
             "type": "main",
             "index": 0
           }
@@ -180,16 +180,21 @@
     },
     "Sin conflictos": {
       "main": [
-        [
-          {
-            "node": "Actualizar \u00edndice",
-            "type": "main",
-            "index": 0
-          }
-        ],
+        [],
         [
           {
             "node": "Revisi\u00f3n necesaria",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Actualizar \u00edndice": {
+      "main": [
+        [
+          {
+            "node": "Sin conflictos",
             "type": "main",
             "index": 0
           }

@@ -158,30 +158,80 @@ async def publish(request:Request):
   if git('status','--porcelain').strip():git('commit','--quiet','-m',str(data.get('revision','working-tree'))[:160])
   return {'staged':len(docs),'revision':str(data.get('revision','working-tree'))[:160]}
  finally:WRITE_LOCK.release()
+
+def save_map(path,mapping):
+ tmp=path.with_suffix('.tmp')
+ tmp.write_text(json.dumps(mapping))
+ tmp.replace(path)
+
+def failure_code(exc):
+ return str(exc.response.status_code) if isinstance(exc,httpx.HTTPStatusError) else type(exc).__name__
+
+@app.get('/admin/wiki-projects')
+def wiki_projects(request:Request):
+ auth(request,True)
+ data=json.loads((ROOT/'publication.json').read_text())
+ paths={d['path']:d for d in data['documents']}
+ registry=paths['knowledge/inventario.md']['content']
+ projects=set(re.findall(r'(?m)^- \[[^\n]*?\]\(([a-z0-9][a-z0-9_-]{0,99})/README\.md\)',registry))
+ projects={p for p in projects if p+'/README.md' in paths and p not in {'history','knowledge','archive','archives','historico'}}
+ history=ROOT/'history-publication.json'
+ archived={d['path'].split('/')[0] for d in json.loads(history.read_text())['documents']} if history.exists() else set()
+ return {'current':sorted(projects),'history':sorted(projects & archived)}
+
 @app.post('/admin/reindex')
 def reindex(request:Request):
  auth(request,True)
  if not WRITE_LOCK.acquire(False):raise HTTPException(409,'Indexing in progress')
  try:
-  data=json.loads((ROOT/'publication.json').read_text());revision=str(data.get('revision','working-tree'))[:160];incoming={validpath(d['path']):d for d in data['documents']};changed=0
+  data=json.loads((ROOT/'publication.json').read_text())
+  revision=str(data.get('revision','working-tree'))[:160]
+  incoming={validpath(d['path']):d for d in data['documents']}
+  mapping=json.loads((ROOT/'wiki-map.json').read_text())
   with db() as c:existing=dict(c.execute('select path,sha256 from documents').fetchall())
-  for path,d in incoming.items():
-   sha=hashlib.sha256(d['content'].encode()).hexdigest()
-   if existing.get(path)==sha:continue
-   parts=chunks(d['content']);vectors=[]
-   for n in range(0,len(parts),8):vectors+=embeddings([x[1] for x in parts[n:n+8]])
-   title=next((x.lstrip('#').strip() for x in d['content'].splitlines() if x.startswith('# ')),path)
-   with db() as c:
-    c.execute('insert into documents(path,title,content,sha256,revision) values(%s,%s,%s,%s,%s) on conflict(path) do update set title=excluded.title,content=excluded.content,sha256=excluded.sha256,revision=excluded.revision,updated_at=now()',(path,title,d['content'],sha,revision))
-    c.execute('delete from chunks where path=%s',(path,))
-    for i,((heading,body),v) in enumerate(zip(parts,vectors)):
-     c.execute("insert into chunks(path,position,heading,content,embedding,search) values(%s,%s,%s,%s,%s::vector,to_tsvector('spanish',%s))",(path,i,heading,body,vec(v),path+' '+heading+' '+body))
-   changed+=1
-  deleted=set(existing)-set(incoming)
+  changed=deleted=0
+  failed={}
+  groups={}
+  for path in sorted(set(incoming)|set(existing)|set(mapping)):
+   groups.setdefault(path.split('/')[0],[]).append(path)
+  for project,paths in groups.items():
+   try:
+    for path in paths:
+     record=mapping.get(path,{})
+     if path in incoming:
+      if record.get('retired') or record.get('sha')!=hashlib.sha256(incoming[path]['content'].encode()).hexdigest():
+       failed[project]='wiki_pending';break
+     elif record and not record.get('retired'):
+      failed[project]='retirement_pending';break
+    if project in failed:continue
+    updates=[p for p in paths if p in incoming and existing.get(p)!=mapping[p]['sha']]
+    removals=[p for p in paths if p in existing and p not in incoming]
+    if not updates and not removals:continue
+    with db() as c:
+     for path in updates:
+      d=incoming[path]
+      sha=hashlib.sha256(d['content'].encode()).hexdigest()
+      if existing.get(path)==sha:continue
+      parts=chunks(d['content']);vectors=[]
+      for n in range(0,len(parts),8):vectors+=embeddings([x[1] for x in parts[n:n+8]])
+      if len(vectors)!=len(parts):raise ValueError('Incomplete vectors')
+      title=next((x.lstrip('#').strip() for x in d['content'].splitlines() if x.startswith('# ')),path)
+      c.execute('insert into documents(path,title,content,sha256,revision) values(%s,%s,%s,%s,%s) on conflict(path) do update set title=excluded.title,content=excluded.content,sha256=excluded.sha256,revision=excluded.revision,updated_at=now()',(path,title,d['content'],sha,revision))
+      c.execute('delete from chunks where path=%s',(path,))
+      for i,((heading,body),v) in enumerate(zip(parts,vectors)):
+       c.execute("insert into chunks(path,position,heading,content,embedding,search) values(%s,%s,%s,%s,%s::vector,to_tsvector('spanish',%s))",(path,i,heading,body,vec(v),path+' '+heading+' '+body))
+     for path in removals:c.execute('delete from documents where path=%s',(path,))
+    changed+=len(updates);deleted+=len(removals)
+   except Exception as exc:
+    failed[project]=failure_code(exc)
   with db() as c:
-   for p in deleted:c.execute('delete from documents where path=%s',(p,))
-   c.execute('insert into ingestion_log(revision,changed,deleted) values(%s,%s,%s)',(revision,changed,len(deleted)))
-  refresh_metrics();LAST.set(time.time());INGEST.labels('success').inc();return {'changed':changed,'deleted':len(deleted),'documents':len(incoming)}
+   c.execute('insert into ingestion_log(revision,changed,deleted) values(%s,%s,%s)',(revision,changed,deleted))
+   count=c.execute('select count(*) from documents').fetchone()[0]
+  refresh_metrics()
+  if failed:print('Index pending projects',failed,flush=True)
+  else:LAST.set(time.time())
+  INGEST.labels('partial' if failed else 'success').inc()
+  return {'changed':changed,'deleted':deleted,'documents':count,'failed':failed,'pending':sorted(failed)}
  except Exception:
   INGEST.labels('failed').inc();raise
  finally:WRITE_LOCK.release()
@@ -193,38 +243,51 @@ def wiki_sync(request:Request,scope:str="current"):
  if not WRITE_LOCK.acquire(False):raise HTTPException(409,'Publication in progress')
  try:
   publication=json.loads((ROOT/('history-publication.json' if historical else 'publication.json')).read_text());mapfile=ROOT/('wiki-history-map.json' if historical else 'wiki-map.json');mapping=json.loads(mapfile.read_text()) if mapfile.exists() else {}
-  updated=0;retired=0;conflicts=[];base='http://knowledge-wiki:3000/_api/sites/'+os.environ['WIKI_SITE_ID']+'/pages'
+  updated=0;retired=0;conflicts=[];failed={};base='http://knowledge-wiki:3000/_api/sites/'+os.environ['WIKI_SITE_ID']+'/pages'
   with httpx.Client(timeout=90,headers={'Authorization':'Bearer '+os.environ['WIKI_API_KEY'],'Host':'wiki.bearsfamily.es'}) as client:
    for d in publication['documents']:
-    path=history_store.archive_path(d['path']) if historical else validpath(d['path']);content=d['content'];sha=hashlib.sha256(content.encode()).hexdigest();old=mapping.get(path)
-    if old and old['sha']==sha and not old.get('retired'):continue
-    title=next((x[2:].strip() for x in content.splitlines() if x.startswith('# ')),path)
-    render=MarkdownIt('commonmark',{'html':False}).enable('table').render(content)
-    render=re.sub(r'href="([^"]+)"',lambda m:'href="'+(history_store.history_link(path,d['original_path'],m[1],publication['documents']) if historical else wiki_link(path,m[1]))+'"',render)
-    if historical:render='<p><strong>ARCHIVO HISTÓRICO '+d['archived_at']+'</strong> · No describe por sí solo el estado vigente.</p>'+render
-    values={'path':('history/' if historical else '')+path.removesuffix('.md').lower(),'title':('[Histórico '+d['archived_at'][:10]+'] ' if historical else '')+title,'editor':'markdown','content':content,'render':render,'publishState':'published','isBrowsable':True,'isSearchable':not historical,'reasonForChange':'Publicación controlada desde Markdown original'}
-    if old:
-     current=client.get(base+'/'+old['id'],params={'withContent':'true'})
-     if current.status_code==404:r=client.post(base,json=values)
-     else:
-      current.raise_for_status();body=current.json();page=body.get('page',body)
-      actual=hashlib.sha256((page.get('content') or '').encode()).hexdigest()
-      if actual!=old['sha']:conflicts.append(path);continue
-      r=client.patch(base+'/'+old['id'],json=values)
-    else:r=client.post(base,json=values)
-    r.raise_for_status();value=r.json()
-    if not value.get('ok',False):raise ValueError('Wiki rejected publication')
-    mapping[path]={'id':value['page']['id'],'sha':sha};mapfile.write_text(json.dumps(mapping));updated+=1
+    project=d['path'].split('/')[0]
+    if project in failed:continue
+    try:
+     path=history_store.archive_path(d['path']) if historical else validpath(d['path']);content=d['content'];sha=hashlib.sha256(content.encode()).hexdigest();old=mapping.get(path)
+     if old and old['sha']==sha and not old.get('retired'):continue
+     title=next((x[2:].strip() for x in content.splitlines() if x.startswith('# ')),path)
+     render=MarkdownIt('commonmark',{'html':False}).enable('table').render(content)
+     render=re.sub(r'href="([^"]+)"',lambda m:'href="'+(history_store.history_link(path,d['original_path'],m[1],publication['documents']) if historical else wiki_link(path,m[1]))+'"',render)
+     if historical:render='<p><strong>ARCHIVO HISTÓRICO '+d['archived_at']+'</strong> · No describe por sí solo el estado vigente.</p>'+render
+     values={'path':('history/' if historical else '')+path.removesuffix('.md').lower(),'title':('[Histórico '+d['archived_at'][:10]+'] ' if historical else '')+title,'editor':'markdown','content':content,'render':render,'publishState':'published','isBrowsable':True,'isSearchable':not historical,'reasonForChange':'Publicación controlada desde Markdown original'}
+     if old:
+      current=client.get(base+'/'+old['id'],params={'withContent':'true'})
+      if current.status_code==404:r=client.post(base,json=values)
+      else:
+       current.raise_for_status();body=current.json();page=body.get('page',body)
+       actual=hashlib.sha256((page.get('content') or '').encode()).hexdigest()
+       if actual!=old['sha']:conflicts.append(path);continue
+       r=client.patch(base+'/'+old['id'],json=values)
+     else:r=client.post(base,json=values)
+     r.raise_for_status();value=r.json()
+     if not value.get('ok',False):raise ValueError('Wiki rejected publication')
+     mapping[path]={'id':value['page']['id'],'sha':sha};save_map(mapfile,mapping);updated+=1
+    except Exception as exc:
+     failed[project]=failure_code(exc)
    incoming={d['path'] for d in publication['documents']}
    for path,old in mapping.items():
-    if path in incoming or old.get('retired'):continue
-    current=client.get(base+'/'+old['id'],params={'withContent':'true'})
-    if current.status_code==404:old['retired']=True;continue
-    current.raise_for_status();body=current.json();page=body.get('page',body)
-    if hashlib.sha256((page.get('content') or '').encode()).hexdigest()!=old['sha']:conflicts.append(path);continue
-    r=client.patch(base+'/'+old['id'],json={'publishState':'draft','isBrowsable':False,'isSearchable':False,'reasonForChange':'Fuente retirada: conservar historial sin publicarla'});r.raise_for_status()
-    old['retired']=True;mapfile.write_text(json.dumps(mapping));retired+=1
-  return {'updated':updated,'retired':retired,'conflicts':conflicts,'tracked':len(mapping)}
+    project=path.split('/')[0]
+    if project in failed:continue
+    try:
+     if path in incoming or old.get('retired'):continue
+     current=client.get(base+'/'+old['id'],params={'withContent':'true'})
+     if current.status_code==404:old['retired']=True;save_map(mapfile,mapping);continue
+     current.raise_for_status();body=current.json();page=body.get('page',body)
+     if hashlib.sha256((page.get('content') or '').encode()).hexdigest()!=old['sha']:conflicts.append(path);continue
+     r=client.patch(base+'/'+old['id'],json={'publishState':'draft','isBrowsable':False,'isSearchable':False,'reasonForChange':'Fuente retirada: conservar historial sin publicarla'});r.raise_for_status()
+     old['retired']=True;save_map(mapfile,mapping);retired+=1
+    except Exception as exc:
+     failed[project]=failure_code(exc)
+  if failed:
+   print('Wiki pending projects',failed,flush=True)
+   if historical:raise HTTPException(503,'Historical wiki partial; retry pending')
+  return {'failed':failed,'updated':updated,'retired':retired,'conflicts':conflicts,'tracked':len(mapping)}
  finally:WRITE_LOCK.release()
 @app.post('/v1/chat/completions')
 async def chat(request:Request):

@@ -1,0 +1,18 @@
+[Unit]
+Description=Provision scoped Wiki.js access for new knowledge projects
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/lib/knowledge/wiki_project_acl.py
+UMask=0077
+TimeoutStartSec=90
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/homelab-apps/knowledge/private
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
