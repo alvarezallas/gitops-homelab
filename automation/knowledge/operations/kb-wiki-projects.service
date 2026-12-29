@@ -15,4 +15,4 @@ ProtectKernelTunables=yes
 ProtectKernelModules=yes
 RestrictAddressFamilies=AF_INET AF_UNIX
 IPAddressDeny=any
-IPAddressAllow=localhost
+IPAddressAllow=localhost 10.244.5.0/24
