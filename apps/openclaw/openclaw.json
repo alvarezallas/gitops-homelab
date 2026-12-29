@@ -80,12 +80,7 @@
       "main": {
         "subagents": {
           "allowAgents": [
-            "imagenes",
-            "pc",
-            "desarrollo",
-            "investigacion",
-            "documentos",
-            "homelab"
+            "imagenes"
           ]
         },
         "tools": {
@@ -112,9 +107,7 @@
             "sessions_yield",
             "subagents",
             "knowledge_history_search",
-            "knowledge_history_read",
-            "private_notes",
-            "homelab_status"
+            "knowledge_history_read"
           ]
         }
       },
@@ -138,141 +131,7 @@
             "group:runtime",
             "group:fs",
             "group:messaging",
-            "nodes",
-            "private_notes",
-            "homelab_status"
-          ]
-        }
-      },
-      "desarrollo": {
-        "name": "Desarrollo",
-        "workspace": "/home/node/.openclaw/workspace-desarrollo",
-        "tools": {
-          "profile": "minimal",
-          "deny": [
-            "agents_list",
-            "browser",
-            "computer",
-            "gateway",
-            "group:fs",
-            "group:messaging",
-            "group:runtime",
-            "homelab_status",
-            "image_generate",
-            "knowledge_history_read",
-            "knowledge_history_search",
-            "knowledge_read",
-            "knowledge_search",
-            "nodes",
-            "private_notes",
-            "sessions_spawn",
-            "sessions_yield",
-            "subagents",
-            "view_image",
-            "web_fetch",
-            "web_search"
-          ],
-          "alsoAllow": [
-            "session_status"
-          ]
-        }
-      },
-      "investigacion": {
-        "name": "Investigación",
-        "workspace": "/home/node/.openclaw/workspace-investigacion",
-        "tools": {
-          "profile": "minimal",
-          "deny": [
-            "agents_list",
-            "browser",
-            "computer",
-            "gateway",
-            "group:fs",
-            "group:messaging",
-            "group:runtime",
-            "homelab_status",
-            "image_generate",
-            "knowledge_history_read",
-            "knowledge_history_search",
-            "knowledge_read",
-            "knowledge_search",
-            "nodes",
-            "private_notes",
-            "sessions_spawn",
-            "sessions_yield",
-            "subagents",
-            "view_image"
-          ],
-          "alsoAllow": [
-            "web_search",
-            "web_fetch",
-            "session_status"
-          ]
-        }
-      },
-      "documentos": {
-        "name": "Documentos",
-        "workspace": "/home/node/.openclaw/workspace-documentos",
-        "tools": {
-          "profile": "minimal",
-          "deny": [
-            "agents_list",
-            "browser",
-            "computer",
-            "gateway",
-            "group:fs",
-            "group:messaging",
-            "group:runtime",
-            "homelab_status",
-            "image_generate",
-            "knowledge_history_read",
-            "knowledge_history_search",
-            "knowledge_read",
-            "knowledge_search",
-            "nodes",
-            "private_notes",
-            "sessions_spawn",
-            "sessions_yield",
-            "subagents",
-            "view_image",
-            "web_fetch",
-            "web_search"
-          ],
-          "alsoAllow": [
-            "session_status"
-          ]
-        }
-      },
-      "homelab": {
-        "name": "Homelab",
-        "workspace": "/home/node/.openclaw/workspace-homelab",
-        "tools": {
-          "profile": "minimal",
-          "deny": [
-            "agents_list",
-            "browser",
-            "computer",
-            "gateway",
-            "group:fs",
-            "group:messaging",
-            "group:runtime",
-            "image_generate",
-            "nodes",
-            "private_notes",
-            "sessions_spawn",
-            "sessions_yield",
-            "subagents",
-            "view_image",
-            "web_fetch",
-            "web_search"
-          ],
-          "alsoAllow": [
-            "homelab_status",
-            "knowledge_read",
-            "knowledge_search",
-            "knowledge_history_read",
-            "knowledge_history_search",
-            "session_status"
+            "nodes"
           ]
         }
       }
@@ -340,9 +199,7 @@
       "web_fetch",
       "web_search",
       "knowledge_history_search",
-      "knowledge_history_read",
-      "private_notes",
-      "homelab_status"
+      "knowledge_history_read"
     ],
     "web": {
       "search": {
@@ -383,19 +240,11 @@
       },
       "bearsfamily-knowledge": {
         "enabled": true
-      },
-      "bearsfamily-assistant": {
-        "enabled": true,
-        "hooks": {
-          "allowConversationAccess": false,
-          "allowPromptInjection": false
-        }
       }
     },
     "load": {
       "paths": [
-        "/opt/bearsfamily-knowledge",
-        "/opt/bearsfamily-assistant"
+        "/opt/bearsfamily-knowledge"
       ]
     }
   }

@@ -14,9 +14,3 @@ configMapGenerator:
       - knowledge-plugin/openclaw.plugin.json
       - knowledge-plugin/package.json
       - knowledge-plugin/bootstrap.cjs
-  - name: openclaw-assistant-plugin
-    files:
-      - assistant-plugin/index.mjs
-      - assistant-plugin/bootstrap.cjs
-      - assistant-plugin/openclaw.plugin.json
-      - assistant-plugin/package.json
