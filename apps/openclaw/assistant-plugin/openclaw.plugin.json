@@ -1,0 +1,1 @@
+{"id":"bearsfamily-assistant","name":"Asistente privado","version":"1.0.0","description":"Notas privadas y salud de servicios","activation":{"onStartup":true},"contracts":{"tools":["private_notes","homelab_status"]},"toolMetadata":{"private_notes":{"optional":true},"homelab_status":{"optional":true}},"configSchema":{"type":"object","additionalProperties":false,"properties":{}}}

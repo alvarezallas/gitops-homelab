@@ -87,7 +87,7 @@ spec:
       initContainers:
         - name: install-config
           image: ghcr.io/openclaw/openclaw@sha256:4f97f60d52e67f4acad1934c10d2abd52ed1a586dd9a4acd0bd4e23a7d1d98cc
-          command: [sh, -ec, 'umask 077; cp /etc/openclaw/openclaw.json /home/node/.openclaw/.openclaw.json.new; mv /home/node/.openclaw/.openclaw.json.new /home/node/.openclaw/openclaw.json; mkdir -p /work-tmp/private; chmod 700 /work-tmp/private; mkdir -p /work-plugin/private; chmod 755 /work-plugin/private; cp -f /etc/knowledge-plugin/* /work-plugin/private/; chmod 444 /work-plugin/private/*; node /etc/knowledge-plugin/bootstrap.cjs']
+          command: [sh, -ec, 'umask 077; cp /etc/openclaw/openclaw.json /home/node/.openclaw/.openclaw.json.new; mv /home/node/.openclaw/.openclaw.json.new /home/node/.openclaw/openclaw.json; mkdir -p /work-tmp/private; chmod 700 /work-tmp/private; mkdir -p /work-plugin/private; chmod 755 /work-plugin/private; cp -f /etc/knowledge-plugin/* /work-plugin/private/; chmod 444 /work-plugin/private/*; node /etc/knowledge-plugin/bootstrap.cjs; mkdir -p /work-plugin/assistant; chmod 755 /work-plugin/assistant; cp -f /etc/assistant-plugin/* /work-plugin/assistant/; chmod 444 /work-plugin/assistant/*; node /etc/assistant-plugin/bootstrap.cjs']
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -101,6 +101,7 @@ spec:
             - { name: config, mountPath: /etc/openclaw, readOnly: true }
             - { name: tmp, mountPath: /work-tmp }
             - { name: knowledge-plugin-source, mountPath: /etc/knowledge-plugin, readOnly: true }
+            - { name: assistant-plugin-source, mountPath: /etc/assistant-plugin, readOnly: true }
             - { name: knowledge-plugin, mountPath: /work-plugin }
       containers:
         - name: gateway
@@ -160,6 +161,7 @@ spec:
             - { name: state, mountPath: /home/node/.openclaw }
             - { name: tmp, mountPath: /tmp, subPath: private }
             - { name: knowledge-plugin, mountPath: /opt/bearsfamily-knowledge, subPath: private, readOnly: true }
+            - { name: knowledge-plugin, mountPath: /opt/bearsfamily-assistant, subPath: assistant, readOnly: true }
       volumes:
         - name: state
           persistentVolumeClaim:
@@ -175,4 +177,7 @@ spec:
         - name: knowledge-plugin-source
           configMap:
             name: openclaw-knowledge-plugin
+        - name: assistant-plugin-source
+          configMap:
+            name: openclaw-assistant-plugin
             defaultMode: 0444
