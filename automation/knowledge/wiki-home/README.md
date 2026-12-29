@@ -19,6 +19,11 @@ Bloque personalizado Lit para Wiki.js 3.13.0. Instalado el 29/12/2026 en
   No contiene credenciales, no usa servicios externos y no amplía permisos sobre documentos.
 - Omite borradores, redirecciones, las páginas `home`/`mapa` y el índice técnico `knowledge/`.
 - El listado permite navegar con teclado y pasa debajo del gráfico en pantallas pequeñas.
+- En escritorio (ancho superior a 900 px y alto mínimo 600 px) el bloque mide el espacio
+  real del contenedor de artículo, descontando cabeceras, padding y pie de Wiki.js.
+  La escena ocupa el alto restante sin scroll exterior. La lista usa páginas de tamaño
+  calculado según su altura: se conserva acceso a todas las guías sin scroll interno.
+  En móvil mantiene el diseño vertical.
 
 ## Fuentes y compilación
 
@@ -67,7 +72,7 @@ de Wiki.js y requiere la misma política de copias del servicio.
 
 ## Validación realizada
 
-Versión instalada 1.1.0, actualización 3D del 29/12/2026. `upgrade.py` reimporta el bloque
+Versión instalada 1.2.0, ajuste a pantalla del 29/12/2026. `upgrade.py` reimporta el bloque
 sin modificar permisos ni portada; guarda una copia privada del paquete 1.0.0 para revertir.
 Pruebas del modelo, distribución 3D y perspectiva aprobadas; importación y render nativos correctos. Edge confirmó entrada
 por `/` a `/mapa`, 17 proyectos y 103 documentos actuales en esa comprobación, búsqueda

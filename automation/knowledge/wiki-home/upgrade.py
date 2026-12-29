@@ -10,9 +10,9 @@ groups=[req('/groups/'+id) for id in ['10000000-0000-4000-8000-000000000001','20
 cache=pathlib.Path('/home/alvarense/.cache/wiki-home');old=cache/'block-bearsfamily-graph.wkblock';backup=private/'wiki-home/block-bearsfamily-graph-1.0.0.wkblock'
 if old.exists() and not backup.exists():shutil.copyfile(old,backup);backup.chmod(0o600)
 package=(cache/'neural-graph.wkblock').read_bytes();assert req('/sites/'+site+'/blocks/import',package,'POST',True).get('ok',True)
-block=next(b for b in req('/sites/'+site+'/blocks') if b['block']=='bearsfamily-graph');assert block['isEnabled'] and block['isCustom'] and block['version']=='1.1.0'
+block=next(b for b in req('/sites/'+site+'/blocks') if b['block']=='bearsfamily-graph');assert block['isEnabled'] and block['isCustom'] and block['version']=='1.2.0'
 for group in groups:
  fresh=req('/groups/'+group['id']);assert fresh['rules']==group['rules'] and fresh['permissions']==group['permissions']
 assert req('/sites/'+site+'/pages/'+state['home_id']+'?withContent=true')['content']==home['content']
 state.update(block_version=block['version'],package_sha256=hashlib.sha256(package).hexdigest());(private/'wiki-home/deployment.json').write_text(json.dumps(state));shutil.copyfile(cache/'neural-graph.wkblock',old)
-print('Neural graph 1.1.0 imported/enabled. Home redirect and reader/guest permissions unchanged. Previous package backed up privately.')
+print('Neural graph 1.2.0 imported/enabled. Home redirect and reader/guest permissions unchanged. Previous package backed up privately.')

@@ -3,30 +3,52 @@ import { graphModel, neuralLayout, project3D } from './model.js'
 import { baseStyles } from './styles.js'
 
 export class BearsfamilyGraph extends LitElement {
-  static definition = {block:'bearsfamily-graph',version:'1.1.0',name:'Bearsfamily · Red de conocimiento 3D',description:'Proyectos y documentos en una red neuronal tridimensional. Histórico bajo demanda.',icon:'graph',props:[]}
-  static properties = {data:{state:true},busy:{state:true},error:{state:true},query:{state:true},history:{state:true},selected:{state:true},relations:{state:true},zoom:{state:true},updatedAt:{state:true},autoRotate:{state:true},hover:{state:true}}
+  static definition = {block:'bearsfamily-graph',version:'1.2.0',name:'Bearsfamily · Red de conocimiento 3D',description:'Proyectos y documentos en una red neuronal tridimensional. Histórico bajo demanda.',icon:'graph',props:[]}
+  static properties = {data:{state:true},busy:{state:true},error:{state:true},query:{state:true},history:{state:true},selected:{state:true},relations:{state:true},zoom:{state:true},updatedAt:{state:true},autoRotate:{state:true},hover:{state:true},_pageIndex:{state:true},_pageSize:{state:true}}
   static styles = [baseStyles,css`
+    .head{padding:10px 20px}.eyebrow{font-size:10px;margin-bottom:4px}h2{font-size:20px}.meta{margin-top:5px}.toolbar{padding:8px 16px}.foot{padding:7px 16px}
+    .pager{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:7px 10px;border-top:1px solid #1b3142;font-size:11px;color:#95b3c5}.pager button{padding:5px 8px;font-size:12px}
+    .scroll{overflow:hidden!important;display:block!important}.entry{height:46px;margin:0;padding:7px 9px}.entry.doc-entry{height:62px}.entry .txt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px}.entry small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}.back{margin-bottom:6px}.aside-head{padding:10px 13px}.aside-head p{margin-top:4px}
+    @media(min-width:901px) and (min-height:600px){
+      .shell{height:var(--map-height,calc(100dvh - 320px));display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;min-height:0}
+      .body{height:100%;min-height:0;align-items:stretch}.stage,.aside{height:100%!important;min-height:0;max-height:none}.empty{min-height:0;overflow:hidden;padding:15px}
+    }
     .body{min-height:0;align-items:start}.aside{height:clamp(480px,65vh,760px)}.scroll{flex:1;min-height:0;max-height:none}
     .stage{background:radial-gradient(ellipse at 48% 48%,#102839 0,#061120 58%,#030a13 100%)}.canvas:focus-visible{outline:2px solid var(--cyan);outline-offset:-3px}
     .controls{position:absolute;bottom:15px;left:15px;right:15px;display:flex;gap:5px;flex-wrap:wrap;pointer-events:none}.controls button{pointer-events:auto;background:#0b1c2be8;backdrop-filter:blur(8px)}.hint{position:absolute;top:15px;left:17px;font:10px ui-monospace,monospace;color:#85acbf;pointer-events:none;letter-spacing:.5px}.tooltip{position:absolute;top:42px;left:17px;max-width:calc(100% - 34px);padding:10px 13px;border:1px solid #2c6173;border-radius:8px;background:#06111df0;pointer-events:none;font-size:13px;overflow-wrap:anywhere;box-shadow:0 6px 25px #0006}.tooltip small{display:block;color:#91acbf;margin-top:4px;font-size:10px}.controls .legend{position:static;margin-left:auto;align-self:center;padding:5px;background:#06111dc0}.legend i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--gold);margin-right:5px}.legend .doc{background:var(--cyan);margin-left:10px}
     @media(max-width:900px){.aside{height:400px}.controls{left:10px;right:10px;bottom:10px}.controls button{font-size:12px;padding:8px}.hint{font-size:9px}}
   `]
   constructor(){
-    super();Object.assign(this,{data:null,busy:false,error:'',query:'',history:false,selected:'',relations:true,zoom:1,updatedAt:'',hover:null})
+    super();Object.assign(this,{data:null,busy:false,error:'',query:'',history:false,selected:'',relations:true,zoom:1,updatedAt:'',hover:null,_pageIndex:0,_pageSize:5})
     this._yaw=.35;this._pitch=-.18;this._drag=null;this._inView=true;this._dirty=true;this._hits=[]
     this._motion=window.matchMedia('(prefers-reduced-motion: reduce)');this.autoRotate=!this._motion.matches
     this._onMotion=()=>{if(this._motion.matches)this.autoRotate=false}
     this._onVisible=()=>{if(document.visibilityState==='visible'){this._dirty=true;this.load()}}
+    this._onFit=()=>this.fitViewport()
   }
-  connectedCallback(){super.connectedCallback();this.load();this._timer=setInterval(()=>{if(document.visibilityState==='visible')this.load()},60000);document.addEventListener('visibilitychange',this._onVisible);window.addEventListener('focus',this._onVisible);this._motion.addEventListener('change',this._onMotion);this._frame=requestAnimationFrame(t=>this.tick(t))}
-  disconnectedCallback(){super.disconnectedCallback();clearInterval(this._timer);cancelAnimationFrame(this._frame);this._resize?.disconnect();this._intersection?.disconnect();this._abort?.abort();document.removeEventListener('visibilitychange',this._onVisible);window.removeEventListener('focus',this._onVisible);this._motion.removeEventListener('change',this._onMotion)}
+  connectedCallback(){super.connectedCallback();this.load();this._timer=setInterval(()=>{if(document.visibilityState==='visible')this.load()},60000);document.addEventListener('visibilitychange',this._onVisible);window.addEventListener('focus',this._onVisible);window.addEventListener('resize',this._onFit);this._motion.addEventListener('change',this._onMotion);this._frame=requestAnimationFrame(t=>this.tick(t))}
+  disconnectedCallback(){super.disconnectedCallback();clearInterval(this._timer);cancelAnimationFrame(this._frame);this._resize?.disconnect();this._fitObserver?.disconnect();this._listObserver?.disconnect();this._intersection?.disconnect();this._abort?.abort();document.removeEventListener('visibilitychange',this._onVisible);window.removeEventListener('focus',this._onVisible);window.removeEventListener('resize',this._onFit);this._motion.removeEventListener('change',this._onMotion)}
   updated(changed){
+    if(['query','history','selected'].some(k=>changed.has(k)))this._pageIndex=0
     if(['data','query','history'].some(k=>changed.has(k))){this._model=graphModel(this.data,{history:this.history,query:this.query});this._layout=neuralLayout(this._model.groups);this.hover=null}
     this._dirty=true
     const canvas=this.renderRoot.querySelector('canvas')
     if(canvas!==this._canvas){this._resize?.disconnect();this._intersection?.disconnect();this._canvas=canvas
       if(canvas){this._resize=new ResizeObserver(()=>{this._dirty=true});this._resize.observe(canvas);this._intersection=new IntersectionObserver(entries=>{this._inView=entries[0].isIntersecting;this._dirty=true});this._intersection.observe(canvas)}}
+    const list=this.renderRoot.querySelector('.scroll')
+    if(list!==this._list){this._listObserver?.disconnect();this._list=list;if(list){this._listObserver=new ResizeObserver(()=>this.fitList());this._listObserver.observe(list)}}
+    if(!this._fitObserver){const root=this.closest('.page-container-scrl');if(root){this._fitObserver=new ResizeObserver(this._onFit);this._fitObserver.observe(root);const footer=root.querySelector(':scope > footer');if(footer)this._fitObserver.observe(footer)}}
+    this.fitViewport();this.fitList()
   }
+  fitViewport(){
+    const root=this.closest('.page-container-scrl');if(!root)return
+    const offset=this.getBoundingClientRect().top-root.getBoundingClientRect().top+root.scrollTop
+    const parent=this.closest('.page-container-body'),padding=parent?parseFloat(getComputedStyle(parent).paddingBottom)||0:16
+    const footer=root.querySelector(':scope > footer')?.getBoundingClientRect().height||0
+    const available=Math.floor(root.clientHeight-offset-padding-footer-22)
+    if(available>100)this.style.setProperty('--map-height',available+'px')
+  }
+  fitList(){if(!this._list)return;const size=Math.max(1,Math.floor((this._list.clientHeight-20)/(this.selected?62:46)));if(size!==this._pageSize){this._pageSize=size;this._pageIndex=0}}
   async load(){
     if(this.busy)return;this.busy=true;this.error='';this._abort=new AbortController()
     try{const state=WIKI_STATE;const data=await API_CLIENT.get(`sites/${state.site.id}/tree/graph`,{searchParams:{locale:state.page.locale},signal:this._abort.signal}).json();if(!Array.isArray(data.pages))throw Error('Invalid graph');this.data=data;this.updatedAt=new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})}
@@ -86,6 +108,7 @@ export class BearsfamilyGraph extends LitElement {
   }
   render(){
     const model=graphModel(this.data,{history:this.history,query:this.query}),group=model.groups.find(g=>g.key===this.selected)
+    const items=group?group.pages:model.groups,pages=Math.max(1,Math.ceil(items.length/this._pageSize)),page=Math.min(this._pageIndex,pages-1),visible=items.slice(page*this._pageSize,(page+1)*this._pageSize)
     return html`<section class="shell" aria-label="Red neuronal de conocimiento Bearsfamily">
       <header class="head"><div><p class="eyebrow">BEARSFAMILY / NEURAL KNOWLEDGE</p><h2>Tu conocimiento, conectado.</h2><div class="meta">Red 3D · ${model.groups.length} proyectos · ${model.pages.length} documentos ${this.history?'y versiones':'vigentes'}</div></div><div class="pill"><span class="live-dot"></span>${this.history?'Archivo incluido':'Conocimiento vigente'}</div></header>
       <div class="toolbar"><input class="search" type="search" aria-label="Buscar en el mapa" placeholder="Busca un proyecto o documento…" .value=${this.query} @input=${e=>{this.query=e.target.value;this.reset()}}><label class="toggle"><input type="checkbox" .checked=${this.relations} @change=${e=>this.relations=e.target.checked}>Relaciones</label><label class="toggle"><input type="checkbox" .checked=${this.history} @change=${e=>{this.history=e.target.checked;this.reset()}}>Mostrar histórico</label><button aria-label="Actualizar mapa" ?disabled=${this.busy} @click=${()=>this.load()}>${this.busy?'Actualizando…':'Actualizar'}</button></div>
@@ -93,7 +116,7 @@ export class BearsfamilyGraph extends LitElement {
       <canvas class="canvas" tabindex="0" role="img" aria-label="Red 3D de proyectos y documentos. Arrastra para girar, rueda para acercar. Flechas para girar, más o menos para zoom. Usa la lista para abrir documentos con teclado." @wheel=${e=>{e.preventDefault();this.magnify(e.deltaY<0?1.08:1/1.08)}} @keydown=${this.key} @pointerdown=${this.pointerDown} @pointermove=${this.pointerMove} @pointerup=${this.pointerUp} @pointercancel=${()=>this._drag=null} @lostpointercapture=${()=>this._drag=null} @pointerleave=${()=>{if(!this._drag)this.hover=null}}></canvas>
       <div class="hint">ARRASTRA PARA GIRAR · RUEDA PARA ZOOM · CLIC PARA EXPLORAR</div>${this.hover?html`<div class="tooltip" role="status">${this.hover.title}<small>${this.hover.kind==='project'?this.hover.pages.length+' documentos · Clic para explorar':this.hover.path}</small></div>`:''}
       <div class="controls"><button aria-label="Alejar" @click=${()=>this.magnify(1/1.2)}>−</button><button aria-label="Ajustar grafo" @click=${this.reset}>Centrar</button><button aria-label="Acercar" @click=${()=>this.magnify(1.2)}>+</button><button aria-label="Rotación automática" aria-pressed=${this.autoRotate} @click=${()=>this.autoRotate=!this.autoRotate}>${this.autoRotate?'Ⅱ Pausar giro':'▷ Girar'}</button><div class="legend"><i></i>Proyecto<i class="doc"></i>Documento</div></div></div>
-      <aside class="aside"><div class="aside-head">${group?html`<button class="back" @click=${()=>this.selected=''}>← Todos los proyectos</button>`:''}<h3>${group?.title||'Explora la red'}</h3><p>${group?'Abre una guía para seguir leyendo.':'Cada núcleo es un proyecto; sus neuronas son documentos. Selecciona un núcleo o busca una guía.'}</p></div><div class="scroll">${group?group.pages.map(p=>html`<a class="entry" href=${this.href(p)} @click=${e=>this.navigate(e,p)}><span class="txt">${p.title}<small>${p.historical?'ARCHIVO · ':''}${p.path}</small></span><span aria-hidden="true">↗</span></a>`):model.groups.map(g=>html`<button class="entry" @click=${()=>this.choose(g.key)}><span class="txt">${g.title}</span><span class="count">${g.pages.length}</span></button>`)}</div></aside></div>`}
+      <aside class="aside"><div class="aside-head">${group?html`<button class="back" @click=${()=>this.selected=''}>← Todos los proyectos</button>`:''}<h3>${group?.title||'Explora la red'}</h3><p>${group?'Selecciona una guía para abrirla.':'Núcleos: proyectos · Neuronas: documentos.'}</p></div><div class="scroll">${group?visible.map(p=>html`<a class="entry doc-entry" title=${p.title} href=${this.href(p)} @click=${e=>this.navigate(e,p)}><span class="txt">${p.title}<small>${p.historical?'ARCHIVO · ':''}${p.path}</small></span><span aria-hidden="true">↗</span></a>`):visible.map(g=>html`<button class="entry" title=${g.title} @click=${()=>this.choose(g.key)}><span class="txt">${g.title}</span><span class="count">${g.pages.length}</span></button>`)}</div><nav class="pager" aria-label="Páginas del listado"><button aria-label="Página anterior del listado" ?disabled=${page===0} @click=${()=>this._pageIndex=page-1}>←</button><span aria-live="polite">${page+1} / ${pages} · ${items.length} ${group?'guías':'proyectos'}</span><button aria-label="Página siguiente del listado" ?disabled=${page===pages-1} @click=${()=>this._pageIndex=page+1}>→</button></nav></aside></div>`}
       <footer class="foot"><span>${this.history?'El archivo conserva versiones anteriores.':'El histórico queda fuera de esta vista.'} ${model.truncated?'Vista parcial: acota la selección.':''}</span><span>${this.updatedAt?'Actualizado '+this.updatedAt+' · ':''}Autoactualización · <a href="/knowledge/inventario">Índice de documentos ↗</a></span></footer>
     </section>`
   }
