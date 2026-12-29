@@ -5,7 +5,14 @@ Bloque personalizado Lit para Wiki.js 3.13.0. Instalado el 29/12/2026 en
 
 ## Comportamiento
 
-- Grafo radial por proyecto, búsqueda sin distinguir tildes, enlaces, zoom y arrastre.
+- Red neuronal 3D por proyecto: coordenadas tridimensionales estables, proyección en perspectiva,
+  orden por profundidad y brillo. Canvas 2D local para dibujar la escena, sin dependencias WebGL/CDN.
+- Giro mediante arrastre o flechas; zoom por rueda, botones y teclado; centrado y giro automático
+  con pausa. Los núcleos representan proyectos, las neuronas documentos y las sinapsis enlaces
+  existentes. Las ramas desde el centro y cada proyecto representan pertenencia.
+- Búsqueda sin distinguir tildes, enlaces reales en el listado y selección directa sobre el gráfico.
+- Animación limitada a unas 30 imágenes/s; se detiene fuera de pantalla/en pestaña oculta y
+  respeta movimiento reducido. Los pulsos luminosos son decoración, no actividad real de agentes.
 - Documentación vigente por defecto; casilla explícita para incluir versiones históricas.
 - Se actualiza cada 60 segundos mientras la pestaña es visible, al recuperar foco y manualmente.
 - Consume `API_CLIENT.get(sites/<site>/tree/graph)` con la sesión del visitante.
@@ -60,7 +67,9 @@ de Wiki.js y requiere la misma política de copias del servicio.
 
 ## Validación realizada
 
-Pruebas del modelo aprobadas; importación y render nativos correctos. Edge confirmó entrada
+Versión instalada 1.1.0, actualización 3D del 29/12/2026. `upgrade.py` reimporta el bloque
+sin modificar permisos ni portada; guarda una copia privada del paquete 1.0.0 para revertir.
+Pruebas del modelo, distribución 3D y perspectiva aprobadas; importación y render nativos correctos. Edge confirmó entrada
 por `/` a `/mapa`, 17 proyectos y 103 documentos actuales en esa comprobación, búsqueda
 Homelab, histórico opcional, apertura de guía, zoom/restablecer y diseño móvil a 390 px.
 Petición al grafo sin sesión rechazada. Invitados conservados sin permisos y ningún secreto

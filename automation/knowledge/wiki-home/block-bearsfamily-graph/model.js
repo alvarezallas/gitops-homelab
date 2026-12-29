@@ -30,3 +30,33 @@ export function radialLayout(groups) {
   })
   return { groups: nodes, byId, spokes }
 }
+
+// Stable world-space coordinates, independent of the camera and rendering surface.
+const golden = Math.PI * (3 - Math.sqrt(5))
+function sphere(index, count) {
+  const y = 1 - 2 * (index + .5) / Math.max(count, 1)
+  const radius = Math.sqrt(Math.max(0, 1-y*y)), angle = index * golden
+  return {x:Math.cos(angle)*radius, y, z:Math.sin(angle)*radius}
+}
+export function neuralLayout(groups) {
+  const nodes=[], edges=[], byId=new Map(), centers=[]
+  groups.forEach((g,i)=>{
+    const direction=sphere(i,groups.length), hue=(i*137.508+170)%360
+    const center={...g,id:'project:'+g.key,kind:'project',project:g.key,x:direction.x*218,y:direction.y*218,z:direction.z*218,hue}
+    centers.push(center);nodes.push(center);edges.push({source:{x:0,y:0,z:0},target:center,kind:'root'})
+    g.pages.forEach((p,j)=>{
+      const local=sphere(j,g.pages.length), radius=54+Math.min(42,Math.sqrt(g.pages.length)*4)
+      const n={...p,kind:'page',x:center.x+local.x*radius,y:center.y+local.y*radius,z:center.z+local.z*radius,hue}
+      nodes.push(n);byId.set(n.id,n);edges.push({source:center,target:n,kind:'branch'})
+    })
+  })
+  return {nodes,edges,byId,centers}
+}
+export function project3D(point, yaw, pitch, zoom=1) {
+  const x=point.x*Math.cos(yaw)+point.z*Math.sin(yaw)
+  const z0=-point.x*Math.sin(yaw)+point.z*Math.cos(yaw)
+  const y=point.y*Math.cos(pitch)-z0*Math.sin(pitch)
+  const z=point.y*Math.sin(pitch)+z0*Math.cos(pitch)
+  const perspective=1000/(1000-z)
+  return {x:x*perspective*zoom,y:y*perspective*zoom,z,scale:perspective*zoom}
+}
