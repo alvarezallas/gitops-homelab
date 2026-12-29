@@ -80,7 +80,8 @@
       "main": {
         "subagents": {
           "allowAgents": [
-            "imagenes"
+            "imagenes",
+            "pc"
           ]
         },
         "tools": {
@@ -107,7 +108,9 @@
             "sessions_yield",
             "subagents",
             "knowledge_history_search",
-            "knowledge_history_read"
+            "knowledge_history_read",
+            "private_notes",
+            "homelab_status"
           ]
         }
       },
@@ -131,7 +134,9 @@
             "group:runtime",
             "group:fs",
             "group:messaging",
-            "nodes"
+            "nodes",
+            "private_notes",
+            "homelab_status"
           ]
         }
       }
@@ -199,7 +204,9 @@
       "web_fetch",
       "web_search",
       "knowledge_history_search",
-      "knowledge_history_read"
+      "knowledge_history_read",
+      "private_notes",
+      "homelab_status"
     ],
     "web": {
       "search": {
@@ -240,11 +247,19 @@
       },
       "bearsfamily-knowledge": {
         "enabled": true
+      },
+      "bearsfamily-assistant": {
+        "enabled": true,
+        "hooks": {
+          "allowConversationAccess": false,
+          "allowPromptInjection": false
+        }
       }
     },
     "load": {
       "paths": [
-        "/opt/bearsfamily-knowledge"
+        "/opt/bearsfamily-knowledge",
+        "/opt/bearsfamily-assistant"
       ]
     }
   }
