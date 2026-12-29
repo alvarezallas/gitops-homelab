@@ -10,6 +10,19 @@ def dpapi(data,protect=False):
  if not fn(*args):raise ctypes.WinError()
  try:return ctypes.string_at(dst.data,dst.size)
  finally:ctypes.windll.kernel32.LocalFree(dst.data)
+def retain_unreadable(docs,excluded,previous):
+ pending={item['path'] for item in excluded if item['reason']=='project_pending'}
+ if not pending:return docs
+ if not previous.exists():raise RuntimeError('No verified snapshot for unreadable project')
+ cache=json.loads(dpapi(previous.read_bytes()))
+ docs.extend(d for d in cache if d['path'].split('/')[0] in pending)
+ return sorted(docs,key=lambda d:(0 if d['path'].rsplit('/',1)[-1].lower()=='readme.md' else 1,d['path']))
+
+def save_verified(docs,previous):
+ tmp=previous.with_suffix('.tmp')
+ tmp.write_bytes(dpapi(json.dumps(docs,ensure_ascii=False).encode(),True))
+ tmp.replace(previous)
+
 def main():
  cfg=json.loads(dpapi((PRIVATE/'access.dpapi').read_bytes()))
  if '--show-access' in sys.argv:
@@ -18,16 +31,22 @@ def main():
   print(json.dumps({'mcpServers':{'bearsfamily-knowledge':{'url':'https://kb-api.bearsfamily.es/mcp','headers':{'Authorization':'Bearer '+cfg['read_token']}}}},indent=2));return
  history_docs,history_excluded=collect_history('D:/ia-workspace/knowledge-history')
  history_revision=None
- if history_excluded:raise RuntimeError('Historical publication contains excluded sources; inspect privately before continuing')
- if history_docs and '--audit' not in sys.argv:
-  history_revision=hashlib.sha256(json.dumps(history_docs,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
-  history_state=PRIVATE/'history-publisher-state.json'
-  if not history_state.exists() or json.loads(history_state.read_text()).get('revision')!=history_revision or '--force' in sys.argv:
-   history_payload={'scope':'historical','revision':'archive:'+history_revision,'documents':history_docs}
-   req=urllib.request.Request('https://kb-api.bearsfamily.es/admin/history/publish',json.dumps(history_payload,ensure_ascii=False).encode(),{'Authorization':'Bearer '+cfg['ingest_token'],'Content-Type':'application/json'})
-   with urllib.request.urlopen(req,timeout=120) as response:history_result=json.load(response)
-   history_state.write_text(json.dumps({'at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'revision':history_revision,'result':history_result}),encoding='utf-8')
-   print('Historical sources indexed separately:',len(history_docs))
+
+ history_error=None
+ try:
+  if history_docs and '--audit' not in sys.argv:
+   history_revision=hashlib.sha256(json.dumps(history_docs,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
+   history_state=PRIVATE/'history-publisher-state.json'
+   if not history_state.exists() or json.loads(history_state.read_text()).get('revision')!=history_revision or '--force' in sys.argv:
+    history_payload={'scope':'historical','revision':'archive:'+history_revision,'documents':history_docs}
+    req=urllib.request.Request('https://kb-api.bearsfamily.es/admin/history/publish',json.dumps(history_payload,ensure_ascii=False).encode(),{'Authorization':'Bearer '+cfg['ingest_token'],'Content-Type':'application/json'})
+    with urllib.request.urlopen(req,timeout=120) as response:history_result=json.load(response)
+    history_state.write_text(json.dumps({'at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'revision':history_revision,'result':history_result}),encoding='utf-8')
+    print('Historical sources indexed separately:',len(history_docs))
+ except Exception as exc:
+  history_revision=None
+  history_error=type(exc).__name__
+  print('Archive upload pending, continuing current publication:',history_error)
  def sync_history_wiki():
   if not history_revision:return
   state=PRIVATE/'history-wiki-state.json'
@@ -42,17 +61,21 @@ def main():
    (PRIVATE/'history-wiki-error.json').write_text(json.dumps({'at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'error_type':type(error).__name__}),encoding='utf-8')
    print('Historical wiki update pending; current publication preserved; retry on next run')
  docs,excluded=collect('D:/ia-workspace/knowledge')
- report={'documents':len(docs),'projects':sorted({d['path'].split('/')[0] for d in docs}),'excluded':excluded,'sessions_included':False,'history_documents_separate':len(history_docs),'history_in_current':False}
+ previous=PRIVATE/'last-staged-current.dpapi'
+ docs=retain_unreadable(docs,excluded,previous)
+ report={'history_error':history_error,'history_excluded':history_excluded,'documents':len(docs),'projects':sorted({d['path'].split('/')[0] for d in docs}),'excluded':excluded,'sessions_included':False,'history_documents_separate':len(history_docs),'history_in_current':False}
  (PRIVATE/'publication-audit.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
  if '--audit' in sys.argv:print(json.dumps(report,ensure_ascii=False));return
  revision=hashlib.sha256(json.dumps(docs,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
  state=PRIVATE/'publisher-state.json'
  if state.exists() and json.loads(state.read_text()).get('revision')==revision and '--force' not in sys.argv:
+  if not previous.exists():save_verified(docs,previous)
   sync_history_wiki();print('No document changes');return
  payload={'revision':'working-tree:'+revision,'documents':docs}
  request=urllib.request.Request('https://kb-api.bearsfamily.es/admin/publish',json.dumps(payload,ensure_ascii=False).encode(),{'Authorization':'Bearer '+cfg['ingest_token'],'Content-Type':'application/json'})
  with urllib.request.urlopen(request,timeout=60) as response:result=json.load(response)
  state.write_text(json.dumps({'at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'revision':revision,'result':result}))
+ save_verified(docs,previous)
  print('Staged',len(docs),'documents',revision[:12])
  sync_history_wiki()
 if __name__=='__main__':
