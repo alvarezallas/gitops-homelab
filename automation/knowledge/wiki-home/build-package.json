@@ -1,0 +1,25 @@
+{
+  "name": "bearsfamily-wiki-block-build",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "package": "node package.mjs"
+  },
+  "dependencies": {
+    "lit": "3.3.3"
+  },
+  "devDependencies": {
+    "glob": "15.0.10",
+    "rollup-plugin-summary": "3.0.1",
+    "@rollup/plugin-json": "6.2.0",
+    "@rollup/plugin-terser": "1.1.0",
+    "rollup": "5.2.1",
+    "@rollup/plugin-node-resolve": "16.1.0",
+    "@rollup/plugin-commonjs": "29.1.2"
+  },
+  "overrides": {
+    "rollup-plugin-summary": {
+      "rollup": "$rollup"
+    }
+  }
+}
