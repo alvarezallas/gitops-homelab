@@ -261,6 +261,9 @@
         "/opt/bearsfamily-knowledge",
         "/opt/bearsfamily-assistant"
       ]
+    },
+    "slots": {
+      "memory": "bearsfamily-assistant"
     }
   }
 }
